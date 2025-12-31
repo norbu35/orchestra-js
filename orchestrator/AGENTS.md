@@ -3,11 +3,18 @@
 ## Project Structure & Module Organization
 This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
 
-- `app.py` exposes API endpoints and wires together the scheduler and storage.
-- `scheduler.py`, `state_machine.py`, and `artifacts.py` implement phase transitions and artifact parsing.
-- `opencode_client.py` and `prompts.py` integrate with the OpenCode SDK and agent prompts.
-- `store.py` persists task state in SQLite and writes logs.
-- `config.py` centralizes environment-driven paths and settings.
+- `api/app.py` exposes API endpoints and wires together the scheduler and storage.
+- `engine/` contains orchestration logic:
+  - `engine/scheduler.py`, `engine/state_machine.py`, and `engine/artifacts.py` implement phase transitions and artifact parsing.
+  - `engine/prompt_builder.py`, `engine/prompts.py`, and `engine/context_builders.py` build prompts and context.
+  - `engine/phase_runner.py` executes a single phase for a task.
+- `infra/` contains infrastructure helpers:
+- `infra/opencode_adapter.py` integrates with the OpenCode SDK.
+  - `infra/store.py` persists task state in SQLite and writes logs.
+  - `infra/config.py` centralizes environment-driven paths and settings.
+- `planning/` contains plan parsing/validation/repair:
+  - `planning/plan_io.py`, `planning/plan_validation.py`, `planning/plan_repair.py`
+  - `planning/tests_manifest.py` for tests manifest resolution.
 - `start.sh` / `stop.sh` manage local run lifecycle.
 - Runtime data: `state.db` and `logs/` are created/updated locally.
 
@@ -28,7 +35,7 @@ This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
 ## Coding Style & Naming Conventions
 - Python, 4-space indentation; keep imports grouped and ordered.
 - Naming: `snake_case` for files/functions, `CapWords` for classes, `UPPER_SNAKE` for constants.
-- Prefer explicit types on public functions and data models (see `app.py`).
+- Prefer explicit types on public functions and data models (see `api/app.py`).
 
 ## Testing Guidelines
 - No automated tests currently live in this repo.

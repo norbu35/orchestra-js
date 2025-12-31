@@ -13,13 +13,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config import load_config  # noqa: E402
-from opencode_client import OpencodeClient  # noqa: E402
-from scheduler import Scheduler  # noqa: E402
-from state_machine import StateMachine  # noqa: E402
-from store import Store  # noqa: E402
+from infra.config import load_config  # noqa: E402
+from infra.opencode_adapter import OpencodeAdapter  # noqa: E402
+from engine.scheduler import Scheduler  # noqa: E402
+from engine.state_machine import StateMachine  # noqa: E402
+from infra.store import Store  # noqa: E402
 
 config = load_config()
 PLAN_PATH = str(config.plan_path)
@@ -44,7 +44,7 @@ if not logger.handlers:
 app = FastAPI()
 store = Store(DB_PATH, LOG_DIR)
 state_machine = StateMachine(config.artifacts_dir)
-opencode_client = OpencodeClient(
+opencode_client = OpencodeAdapter(
     base_url=OPENCODE_BASE_URL,
     directory=str(config.opencode_directory),
     model_provider=config.opencode_model_provider,
@@ -130,8 +130,8 @@ async def run(req: RunRequest | None = None) -> dict:
 @app.post("/api/stop")
 def stop() -> dict:
     scheduler.stop()
-    store.mark_in_progress_blocked()
-    store.add_log("warn", "stop requested; in-progress tasks marked blocked")
+    store.mark_in_progress_stopped("stopped by user")
+    store.add_log("warn", "stop requested; in-progress tasks marked stopped by user")
     return {"status": "stopping"}
 
 @app.post("/api/pause")
@@ -293,3 +293,13 @@ def get_task(task_id: str) -> dict:
     if not task:
         raise HTTPException(404, "task not found")
     return task
+
+
+@app.post("/api/tasks/{task_id}/retry")
+def retry_task(task_id: str) -> dict:
+    task = store.get_task(task_id)
+    if not task:
+        raise HTTPException(404, "task not found")
+    store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
+    store.add_log("info", "task retry requested", task_id)
+    return {"status": "retrying"}

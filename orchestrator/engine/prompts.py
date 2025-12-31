@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from state_machine import Phase
+from engine.state_machine import Phase
 
 
 def build_prompt(

@@ -5,7 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from artifacts import ArtifactSpec, ArtifactResult, artifact_path, read_artifact
+from engine.artifacts import ArtifactSpec, ArtifactResult, artifact_path, read_artifact
 
 
 class Phase(str, Enum):

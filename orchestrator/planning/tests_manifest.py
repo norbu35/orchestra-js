@@ -85,6 +85,21 @@ def manifest_commands_by_type(manifest: dict[str, Any] | None) -> dict[str, list
     return result
 
 
+def manifest_naming_by_type(manifest: dict[str, Any] | None) -> dict[str, list[str]]:
+    if not isinstance(manifest, dict):
+        return {}
+    tests = manifest.get("tests")
+    result: dict[str, list[str]] = {}
+    for test_type in ("unit", "integration", "e2e"):
+        section = None
+        if isinstance(tests, dict):
+            section = tests.get(test_type)
+        if section is None:
+            section = manifest.get(test_type)
+        result[test_type] = manifest_naming(section) if isinstance(section, dict) else []
+    return result
+
+
 def command_in_manifest(value: str, commands: list[str]) -> bool:
     check = strip_command_prefixes(value)
     return any(check.startswith(cmd) for cmd in commands)

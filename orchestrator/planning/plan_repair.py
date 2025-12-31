@@ -6,8 +6,8 @@ from typing import Any, Iterable
 
 import yaml
 
-from plan_io import parse_plan_text
-from plan_validation import PlanValidationError
+from planning.plan_io import parse_plan_text
+from planning.plan_validation import PlanValidationError
 
 
 def extract_latest_message_text(result_text: str | None) -> str | None:
@@ -113,6 +113,7 @@ def build_plan_repair_prompt(
             "  - verify: { type: command|outcome, value: <string>, expect: <string optional> }",
             "- If verify.type is command, use only commands from the tests manifest.",
             "- Ensure tests_required is a list (may be empty) and test_names is a list; if tests_required is non-empty, test_names must not be empty.",
+            "- Every test_name must match a naming pattern in the tests manifest for the required test types (glob patterns; regex allowed with prefix re:).",
             "",
             f"Attempt {attempt} of {max_attempts}",
             f"Plan path: {plan_path}",

@@ -9,6 +9,8 @@ type Task = {
   depends_on?: string[];
   current_phase?: string | null;
   current_phase_status?: string | null;
+  blocked_reason?: string | null;
+  retry_at?: string | null;
 };
 
 type Log = {
@@ -264,6 +266,16 @@ export default function App() {
     await Promise.all([loadLogs(), loadAgentLogs()]);
   }
 
+  async function retryTask(taskId: string) {
+    try {
+      await postJson(`/api/tasks/${taskId}/retry`);
+      await loadTasks();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setErrorSource("action");
+    }
+  }
+
   const clearStream = () => {
     setOpencodeEvents([]);
   };
@@ -434,7 +446,9 @@ export default function App() {
       pending: counts.pending || 0,
       running: counts.in_progress || 0,
       done: counts.done || 0,
-      blocked: counts.blocked || 0
+      blocked: counts.blocked || 0,
+      retry: counts.retry_scheduled || 0,
+      stopped: counts.stopped || 0
     };
   }, [tasks]);
 
@@ -800,7 +814,9 @@ export default function App() {
           { label: "Total", value: stats.total },
           { label: "Pending", value: stats.pending },
           { label: "Running", value: stats.running },
-          { label: "Done", value: stats.done }
+          { label: "Done", value: stats.done },
+          { label: "Retry", value: stats.retry },
+          { label: "Stopped", value: stats.stopped }
         ].map((item) => (
           <div className="card" key={item.label}>
             <span>{item.label}</span>
@@ -911,7 +927,30 @@ export default function App() {
                 {tasks.map((t) => (
                   <tr key={t.id}>
                     <td>{t.id} — {t.payload?.title || "Untitled"}</td>
-                    <td><span className="badge">{t.status}</span></td>
+                    <td>
+                      <div style={{ display: "grid", gap: 4 }}>
+                        <span className="badge">{t.status}</span>
+                        {t.retry_at && t.status === "retry_scheduled" && (
+                          <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                            retry at {formatTimestamp(t.retry_at)}
+                          </span>
+                        )}
+                        {t.blocked_reason && (
+                          <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                            {t.blocked_reason}
+                          </span>
+                        )}
+                        {(t.status === "blocked" || t.status === "retry_scheduled") && (
+                          <button
+                            className="chip"
+                            type="button"
+                            onClick={() => retryTask(t.id)}
+                          >
+                            Retry
+                          </button>
+                        )}
+                      </div>
+                    </td>
                     <td>{(t.depends_on || []).join(", ") || "-"}</td>
                   </tr>
                 ))}

@@ -4,8 +4,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from state_machine import Phase
-from tests_manifest import (
+from engine.state_machine import Phase
+from planning.tests_manifest import (
     load_tests_manifest,
     manifest_commands,
     manifest_locations,

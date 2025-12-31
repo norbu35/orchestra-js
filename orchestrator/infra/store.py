@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import Any
 
 
+UNSET = object()
+
+
 class Store:
     def __init__(self, path: str, log_dir: str | None = None) -> None:
         self.path = path
@@ -24,7 +27,9 @@ class Store:
                     id TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
                     payload TEXT NOT NULL,
-                    depends_on TEXT NOT NULL
+                    depends_on TEXT NOT NULL,
+                    blocked_reason TEXT,
+                    retry_at DATETIME
                 );
                 """
             )
@@ -65,19 +70,29 @@ class Store:
                 );
                 """
             )
+            self._ensure_task_columns(conn)
+
+    def _ensure_task_columns(self, conn: sqlite3.Connection) -> None:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+        if "blocked_reason" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN blocked_reason TEXT")
+        if "retry_at" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN retry_at DATETIME")
 
     def upsert_task(self, task_id: str, status: str, payload: dict, depends_on: list[str]) -> None:
         with self._conn() as conn:
             conn.execute(
                 """
-                INSERT INTO tasks (id, status, payload, depends_on)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO tasks (id, status, payload, depends_on, blocked_reason, retry_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     status=excluded.status,
                     payload=excluded.payload,
-                    depends_on=excluded.depends_on;
+                    depends_on=excluded.depends_on,
+                    blocked_reason=excluded.blocked_reason,
+                    retry_at=excluded.retry_at;
                 """
-            , (task_id, status, json.dumps(payload), json.dumps(depends_on)))
+            , (task_id, status, json.dumps(payload), json.dumps(depends_on), None, None))
 
     def archive_tasks_not_in(self, task_ids: list[str]) -> None:
         with self._conn() as conn:
@@ -107,7 +122,9 @@ class Store:
 
     def list_tasks(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
-            rows = conn.execute("SELECT id, status, payload, depends_on FROM tasks").fetchall()
+            rows = conn.execute(
+                "SELECT id, status, payload, depends_on, blocked_reason, retry_at FROM tasks"
+            ).fetchall()
         tasks = []
         for r in rows:
             task_id = r[0]
@@ -118,6 +135,8 @@ class Store:
                     "status": r[1],
                     "payload": json.loads(r[2]),
                     "depends_on": json.loads(r[3]),
+                    "blocked_reason": r[4],
+                    "retry_at": r[5],
                     "current_phase": active.get("phase") if active else None,
                     "current_phase_status": active.get("status") if active else None,
                 }
@@ -127,7 +146,7 @@ class Store:
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT id, status, payload, depends_on FROM tasks WHERE id = ?",
+                "SELECT id, status, payload, depends_on, blocked_reason, retry_at FROM tasks WHERE id = ?",
                 (task_id,),
             ).fetchone()
         if not row:
@@ -137,13 +156,33 @@ class Store:
             "status": row[1],
             "payload": json.loads(row[2]),
             "depends_on": json.loads(row[3]),
+            "blocked_reason": row[4],
+            "retry_at": row[5],
         }
 
-    def update_status(self, task_id: str, status: str) -> None:
+    def update_status(
+        self,
+        task_id: str,
+        status: str,
+        blocked_reason: str | None | object = UNSET,
+        retry_at: str | None | object = UNSET,
+    ) -> None:
+        set_reason = blocked_reason is not UNSET
+        set_retry = retry_at is not UNSET
+        if not set_reason and not set_retry:
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE tasks SET status = ? WHERE id = ?",
+                    (status, task_id),
+                )
+            return
+
+        blocked_value = None if blocked_reason is None else blocked_reason
+        retry_value = None if retry_at is None else retry_at
         with self._conn() as conn:
             conn.execute(
-                "UPDATE tasks SET status = ? WHERE id = ?",
-                (status, task_id),
+                "UPDATE tasks SET status = ?, blocked_reason = ?, retry_at = ? WHERE id = ?",
+                (status, blocked_value, retry_value, task_id),
             )
 
     def create_task_run(
@@ -256,13 +295,43 @@ class Store:
             ).fetchall()
         return [r[0] for r in rows]
 
-    def mark_in_progress_blocked(self) -> None:
+    def mark_in_progress_blocked(self, reason: str | None = None) -> None:
         with self._conn() as conn:
             conn.execute(
-                "UPDATE tasks SET status = 'blocked' WHERE status = 'in_progress'"
+                "UPDATE tasks SET status = 'blocked', blocked_reason = ?, retry_at = NULL WHERE status = 'in_progress'",
+                (reason,),
             )
             conn.execute(
                 "UPDATE task_runs SET status = 'blocked', completed_at = CURRENT_TIMESTAMP WHERE status = 'in_progress'"
+            )
+
+    def mark_in_progress_stopped(self, reason: str | None = None) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE tasks SET status = 'stopped', blocked_reason = ?, retry_at = NULL WHERE status = 'in_progress'",
+                (reason,),
+            )
+            conn.execute(
+                """
+                UPDATE task_runs
+                SET status = 'stopped', completed_at = CURRENT_TIMESTAMP, error = ?
+                WHERE status = 'in_progress'
+                """,
+                (reason,),
+            )
+
+    def schedule_retry(self, task_id: str, retry_at: str, reason: str | None) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE tasks SET status = 'retry_scheduled', blocked_reason = ?, retry_at = ? WHERE id = ?",
+                (reason, retry_at, task_id),
+            )
+
+    def clear_retry(self, task_id: str) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE tasks SET blocked_reason = NULL, retry_at = NULL WHERE id = ?",
+                (task_id,),
             )
 
     def add_log(self, level: str, message: str, task_id: str | None = None) -> None:

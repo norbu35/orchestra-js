@@ -2,28 +2,27 @@
 from __future__ import annotations
 
 import asyncio
-import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from artifacts import artifact_path
-from context_builders import review_context, tests_context
-from opencode_client import OpencodeClient
-from plan_io import load_plan
-from plan_repair import (
+from infra.llm_client import LLMClient
+from planning.plan_io import load_plan
+from planning.plan_repair import (
     build_plan_repair_prompt,
     extract_latest_message_text,
     extract_yaml_from_text,
     merge_repaired_tasks,
     parse_repaired_payload,
 )
-from plan_validation import PlanValidationError, format_plan_errors, validate_plan
-from prompts import build_prompt
-from state_machine import Phase, StateMachine
-from store import Store
-from tests_manifest import load_tests_manifest, resolve_tests_manifest_path
+from planning.plan_validation import PlanValidationError, format_plan_errors, validate_plan
+from engine.prompt_builder import PromptBuilder
+from engine.phase_runner import PhaseRunner
+from engine.state_machine import Phase, StateMachine
+from infra.store import Store
+from planning.tests_manifest import load_tests_manifest, resolve_tests_manifest_path
 
 
 class Scheduler:
@@ -31,7 +30,7 @@ class Scheduler:
         self,
         store: Store,
         plan_path: str,
-        opencode_client: OpencodeClient,
+        opencode_client: LLMClient,
         state_machine: StateMachine,
         max_concurrency: int,
         max_phase_attempts: int,
@@ -54,6 +53,14 @@ class Scheduler:
         self.running = False
         self.paused = False
         self._stop = False
+        self.prompt_builder = PromptBuilder(artifacts_dir, workspace_dir, tests_manifest_path)
+        self.phase_runner = PhaseRunner(
+            store,
+            opencode_client,
+            state_machine,
+            self.prompt_builder,
+            max_phase_attempts,
+        )
 
     def load_plan_into_store(self) -> None:
         plan_path = Path(self.plan_path)
@@ -68,6 +75,7 @@ class Scheduler:
             self.store.add_log("error", f"tests manifest invalid at {manifest_path}", None)
             raise ValueError(f"tests manifest invalid at {manifest_path}")
         self.tests_manifest = manifest
+        self.phase_runner.update_tests_manifest(manifest_path, manifest)
         errors = validate_plan(plan, manifest)
         if errors:
             plan = self._repair_plan(plan_path, plan, errors, manifest)
@@ -85,6 +93,10 @@ class Scheduler:
         errors: list[PlanValidationError],
         manifest: dict[str, Any] | None,
     ) -> dict[str, Any]:
+        if not _errors_repairable(errors):
+            message = format_plan_errors(errors)
+            self.store.add_log("error", "plan validation failed; errors are not auto-repairable", None)
+            raise ValueError(message)
         self.store.add_log("warn", "plan validation failed; attempting repair", None)
         current_plan = plan
         last_errors = errors
@@ -180,6 +192,8 @@ class Scheduler:
         try:
             while not self._stop:
                 tasks = self.store.list_tasks()
+                if self._stop:
+                    break
                 done = {t["id"] for t in tasks if t["status"] == "done"}
                 in_flight = {r["task_id"] for r in self.store.list_active_runs()}
 
@@ -189,17 +203,28 @@ class Scheduler:
                         continue
                     if task["status"] in {"blocked", "archived"}:
                         continue
+                    if task["status"] == "retry_scheduled":
+                        retry_at = _parse_iso(task.get("retry_at"))
+                        if retry_at is None or retry_at <= datetime.now(timezone.utc):
+                            self.store.update_status(task["id"], "pending", blocked_reason=None, retry_at=None)
+                        else:
+                            continue
                     if not set(task.get("depends_on", [])).issubset(done):
                         continue
                     decision = self.state_machine.decide_next(task["id"])
                     if decision.blocked:
-                        self.store.update_status(task["id"], "blocked")
+                        self.store.update_status(
+                            task["id"],
+                            "blocked",
+                            blocked_reason=decision.reason or "blocked by state machine",
+                            retry_at=None,
+                        )
                         if decision.reason:
                             self.store.add_log("warn", decision.reason, task["id"])
                         continue
                     if decision.phase is None:
                         if task["status"] != "done":
-                            self.store.update_status(task["id"], "done")
+                            self.store.update_status(task["id"], "done", blocked_reason=None, retry_at=None)
                             self.store.add_log("info", "task completed", task["id"])
                         continue
                     ready.append((task, decision.phase))
@@ -214,130 +239,35 @@ class Scheduler:
                 for task, phase in ready:
                     if sem.locked():
                         break
-                    asyncio.create_task(self._run_phase(task, phase, sem))
+                    if self._stop:
+                        break
+                    asyncio.create_task(self.phase_runner.run(task, phase, sem))
 
                 await asyncio.sleep(0.2)
         finally:
             self.running = False
             self._stop = False
 
-    async def _run_phase(self, task: dict[str, Any], phase: Phase, sem: asyncio.Semaphore) -> None:
-        async with sem:
-            task_id = task["id"]
-            attempt = self._next_attempt(task_id, phase.value)
-            if attempt > self.max_phase_attempts:
-                self.store.update_status(task_id, "blocked")
-                self.store.add_log("error", f"{phase.value} exceeded max attempts", task_id)
-                return
 
-            artifact_dir = self.state_machine.artifacts_dir / task_id
-            artifact_dir.mkdir(parents=True, exist_ok=True)
-            artifact_path_str = str(artifact_path(self.state_machine.artifacts_dir, task_id, self.state_machine.specs[phase].filename))
-            run_id = self.store.create_task_run(task_id, phase.value, attempt, "in_progress", artifact_path_str)
-            self.store.update_status(task_id, "in_progress")
-            self.store.add_log("info", f"{phase.value} started", task_id)
+def _parse_iso(value: Any) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
-            try:
-                payload = task.get("payload", task)
-                extra_parts: list[str] = []
-                tests_context_text = tests_context(
-                    phase,
-                    payload,
-                    self.tests_manifest_path,
-                    self.tests_manifest,
-                )
-                if tests_context_text:
-                    extra_parts.append(tests_context_text)
-                if phase == Phase.REVIEW:
-                    extra_parts.append(review_context(self.workspace_dir))
-                extra_context = "\n\n".join(extra_parts) if extra_parts else None
-                prompt = build_prompt(
-                    phase,
-                    payload,
-                    self.state_machine.artifacts_dir,
-                    self.workspace_dir,
-                    extra_context=extra_context,
-                )
-                result = await asyncio.to_thread(self.opencode.run_agent, phase_agent_name(phase), payload, prompt)
 
-                if not result.ok:
-                    message = result.error or "opencode error"
-                    if result.body:
-                        message = f"{message}\n{result.body}"
-                    if "timeout" in message.lower():
-                        self.store.add_agent_log("opencode_warn", message, task_id)
-                        self.store.update_task_run_status(run_id, "blocked", artifact_path_str, message)
-                        self.store.update_status(task_id, "blocked")
-                        self.store.add_log("warn", "opencode timeout; agent may still be running", task_id)
-                        return
-                    self.store.add_agent_log("opencode_error", message, task_id)
-                    self.store.update_task_run_status(run_id, "blocked", artifact_path_str, message)
-                    self.store.update_status(task_id, "blocked")
-                    self.store.add_log("error", f"{phase.value} failed", task_id)
-                    return
-
-                if self._log_opencode_response(task_id, result.text):
-                    self.store.update_task_run_status(run_id, "blocked", artifact_path_str, "agent response timed out")
-                    self.store.update_status(task_id, "blocked")
-                    self.store.add_log("warn", "agent response timed out", task_id)
-                    return
-
-                artifact = self.state_machine.load_artifacts(task_id)
-                phase_artifact = _phase_artifact(artifact, phase)
-                if not phase_artifact or not phase_artifact.is_ok():
-                    self.store.update_task_run_status(run_id, "blocked", artifact_path_str, "artifact missing or invalid")
-                    self.store.update_status(task_id, "blocked")
-                    self.store.add_log("error", f"{phase.value} artifact missing or invalid", task_id)
-                    return
-
-                self.store.update_task_run_status(run_id, "done", artifact_path_str)
-                self.store.update_status(task_id, "pending")
-                self.store.add_log("info", f"{phase.value} completed", task_id)
-            except Exception as exc:
-                self.store.add_agent_log("opencode_error", f"Unhandled error: {exc}", task_id)
-                self.store.update_task_run_status(run_id, "blocked", artifact_path_str, str(exc))
-                self.store.update_status(task_id, "blocked")
-                self.store.add_log("error", f"{phase.value} failed", task_id)
-
-    def _next_attempt(self, task_id: str, phase: str) -> int:
-        latest = self.store.get_latest_run(task_id, phase)
-        if not latest:
-            return 1
-        return int(latest["attempt"]) + 1
-
-    def _log_opencode_response(self, task_id: str, text: str | None) -> bool:
-        if not text:
+def _errors_repairable(errors: list[PlanValidationError]) -> bool:
+    repairable_prefixes = (
+        "acceptance_criteria",
+        "tests_required",
+        "test_names",
+        "test_notes",
+    )
+    for err in errors:
+        if not err.field:
             return False
-        try:
-            parsed = json.loads(text)
-            if isinstance(parsed, dict) and parsed.get("timed_out"):
-                self.store.add_agent_log(
-                    "opencode_warn",
-                    "agent response timed out; agent may still be running",
-                    task_id,
-                )
-                self.store.add_log("warn", "agent response timed out", task_id)
-                return True
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=True, sort_keys=True)
-            self.store.add_agent_log("opencode", pretty, task_id)
-        except json.JSONDecodeError:
-            self.store.add_agent_log("opencode", text, task_id)
-        return False
-
-
-def phase_agent_name(phase: Phase) -> str:
-    return {
-        Phase.IMPLEMENT: "artisan",
-        Phase.REVIEW: "inquisitor",
-        Phase.PATCH: "surgeon",
-        Phase.QA: "sabateur",
-    }[phase]
-
-
-def _phase_artifact(artifacts: Any, phase: Phase):
-    return {
-        Phase.IMPLEMENT: artifacts.implement,
-        Phase.REVIEW: artifacts.review,
-        Phase.PATCH: artifacts.patch,
-        Phase.QA: artifacts.qa,
-    }[phase]
+        if not err.field.startswith(repairable_prefixes):
+            return False
+    return True

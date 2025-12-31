@@ -2,21 +2,14 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass
 from typing import Any
 
 from opencode_ai import Opencode
 
-
-@dataclass
-class AgentResponse:
-    ok: bool
-    text: str | None = None
-    error: str | None = None
-    body: str | None = None
+from infra.llm_client import AgentResponse, LLMClient
 
 
-class OpencodeClient:
+class OpencodeAdapter(LLMClient):
     def __init__(
         self,
         base_url: str,

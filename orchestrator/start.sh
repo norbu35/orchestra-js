@@ -103,4 +103,4 @@ if [ "${RELOAD:-0}" = "1" ]; then
   RELOAD_FLAG="--reload"
 fi
 
-uvicorn app:app --port 8000 $RELOAD_FLAG --app-dir "$ROOT/orchestrator"
+uvicorn api.app:app --port 8000 $RELOAD_FLAG --app-dir "$ROOT/orchestrator"
