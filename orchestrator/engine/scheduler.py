@@ -35,8 +35,12 @@ class Scheduler:
         max_concurrency: int,
         max_phase_attempts: int,
         artifacts_dir: Path,
+        project_root: Path,
         workspace_dir: Path,
+        tests_dir: Path,
+        docs_dir: Path,
         tests_manifest_path: Path,
+        docs_policy_path: Path,
         plan_repair_max_attempts: int,
     ) -> None:
         self.store = store
@@ -46,14 +50,26 @@ class Scheduler:
         self.max_concurrency = max_concurrency
         self.max_phase_attempts = max_phase_attempts
         self.artifacts_dir = artifacts_dir
+        self.project_root = project_root
         self.workspace_dir = workspace_dir
+        self.tests_dir = tests_dir
+        self.docs_dir = docs_dir
         self.tests_manifest_path = tests_manifest_path
+        self.docs_policy_path = docs_policy_path
         self.tests_manifest: dict[str, Any] | None = None
         self.plan_repair_max_attempts = plan_repair_max_attempts
         self.running = False
         self.paused = False
         self._stop = False
-        self.prompt_builder = PromptBuilder(artifacts_dir, workspace_dir, tests_manifest_path)
+        self.prompt_builder = PromptBuilder(
+            artifacts_dir,
+            project_root,
+            workspace_dir,
+            tests_dir,
+            docs_dir,
+            tests_manifest_path,
+            docs_policy_path,
+        )
         self.phase_runner = PhaseRunner(
             store,
             opencode_client,

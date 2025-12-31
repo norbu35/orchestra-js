@@ -13,6 +13,7 @@ class Phase(str, Enum):
     REVIEW = "review"
     PATCH = "patch"
     QA = "qa"
+    DOCS = "docs"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class PhaseArtifacts:
     review: ArtifactResult | None
     patch: ArtifactResult | None
     qa: ArtifactResult | None
+    docs: ArtifactResult | None
 
 
 class StateMachine:
@@ -66,6 +68,15 @@ class StateMachine:
                 ok_statuses={"pass"},
                 status_path=["artifact", "status"],
             ),
+            Phase.DOCS: ArtifactSpec(
+                phase=Phase.DOCS.value,
+                filename="DOCS_SCRIBE.yaml",
+                expected_id="DOCS_SCRIBE",
+                allowed_statuses={"updated", "skipped", "blocked"},
+                ok_statuses={"updated", "skipped"},
+                status_path=["artifact", "status"],
+                required_fields=[["artifact", "summary"]],
+            ),
         }
 
     def paths_for_task(self, task_id: str) -> dict[Phase, Path]:
@@ -84,6 +95,7 @@ class StateMachine:
             review=results.get(Phase.REVIEW),
             patch=results.get(Phase.PATCH),
             qa=results.get(Phase.QA),
+            docs=results.get(Phase.DOCS),
         )
 
     def decide_next(self, task_id: str) -> PhaseDecision:
@@ -97,6 +109,14 @@ class StateMachine:
         review = artifacts.review
         patch = artifacts.patch
         qa = artifacts.qa
+        docs = artifacts.docs
+
+        def docs_decision() -> PhaseDecision:
+            if not docs or not docs.valid:
+                return PhaseDecision(phase=Phase.DOCS, blocked=False)
+            if docs.status == "blocked":
+                return PhaseDecision(phase=None, blocked=True, reason="docs blocked")
+            return PhaseDecision(phase=None, blocked=False)
 
         if not review or not review.valid:
             return PhaseDecision(phase=Phase.REVIEW, blocked=False)
@@ -109,7 +129,7 @@ class StateMachine:
                     if qa.status == "pass":
                         if _requires_rereview(patch, qa):
                             return PhaseDecision(phase=Phase.REVIEW, blocked=False)
-                        return PhaseDecision(phase=None, blocked=False)
+                        return docs_decision()
                 return PhaseDecision(phase=Phase.QA, blocked=False)
             if patch and patch.valid and patch.status == "blocked":
                 return PhaseDecision(phase=None, blocked=True, reason="patch blocked")
@@ -122,7 +142,7 @@ class StateMachine:
                 if qa.status == "pass":
                     if _requires_rereview(patch, qa):
                         return PhaseDecision(phase=Phase.REVIEW, blocked=False)
-                    return PhaseDecision(phase=None, blocked=False)
+                    return docs_decision()
             return PhaseDecision(phase=Phase.QA, blocked=False)
 
         return PhaseDecision(phase=None, blocked=True, reason="invalid review status")

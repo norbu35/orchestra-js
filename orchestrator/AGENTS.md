@@ -28,8 +28,8 @@ This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
 
 ## Configuration & Runtime Notes
 - `start.sh` sources a parent `.env` file if present.
-- Required: `PROJECT_ROOT` (workspace containing `PLAN_STRATEGIST.yaml`).
-- Common overrides: `WORKSPACE_DIR`, `ARTIFACTS_DIR`, `PLAN_PATH`, `OPENCODE_BASE_URL`, `MAX_CONCURRENCY`, `STATE_DB`, `LOG_DIR`.
+- Required: `PROJECT_ROOT` (project root containing `artifacts/PLAN_STRATEGIST.yaml`).
+- Common overrides: `WORKSPACE_DIR`, `TESTS_DIR`, `DOCS_DIR`, `ARTIFACTS_DIR`, `DOCS_POLICY_PATH`, `PLAN_PATH`, `OPENCODE_BASE_URL`, `MAX_CONCURRENCY`, `STATE_DB`, `LOG_DIR`, `OPENCODE_DIRECTORY`.
 - OpenCode is expected at `http://127.0.0.1:4096`.
 
 ## Coding Style & Naming Conventions

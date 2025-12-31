@@ -61,15 +61,36 @@ if [[ "$WORKSPACE_DIR" != /* ]]; then
 fi
 export WORKSPACE_DIR
 
-export ARTIFACTS_DIR="${ARTIFACTS_DIR:-$PROJECT_ROOT/.orchestra/artifacts}"
+export TESTS_DIR="${TESTS_DIR:-$PROJECT_ROOT/test}"
+TESTS_DIR="${TESTS_DIR/#\~/$HOME}"
+if [[ "$TESTS_DIR" != /* ]]; then
+  TESTS_DIR="$PROJECT_ROOT/$TESTS_DIR"
+fi
+export TESTS_DIR
+
+export DOCS_DIR="${DOCS_DIR:-$PROJECT_ROOT/docs}"
+DOCS_DIR="${DOCS_DIR/#\~/$HOME}"
+if [[ "$DOCS_DIR" != /* ]]; then
+  DOCS_DIR="$PROJECT_ROOT/$DOCS_DIR"
+fi
+export DOCS_DIR
+
+export ARTIFACTS_DIR="${ARTIFACTS_DIR:-$PROJECT_ROOT/artifacts}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR/#\~/$HOME}"
 if [[ "$ARTIFACTS_DIR" != /* ]]; then
   ARTIFACTS_DIR="$PROJECT_ROOT/$ARTIFACTS_DIR"
 fi
 export ARTIFACTS_DIR
 
+export DOCS_POLICY_PATH="${DOCS_POLICY_PATH:-$ARTIFACTS_DIR/DOCS_POLICY_ARCHITECT.yaml}"
+DOCS_POLICY_PATH="${DOCS_POLICY_PATH/#\~/$HOME}"
+if [[ "$DOCS_POLICY_PATH" != /* ]]; then
+  DOCS_POLICY_PATH="$PROJECT_ROOT/$DOCS_POLICY_PATH"
+fi
+export DOCS_POLICY_PATH
+
 if [ -z "${PLAN_PATH:-}" ]; then
-  export PLAN_PATH="$PROJECT_ROOT/PLAN_STRATEGIST.yaml"
+  export PLAN_PATH="$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml"
 else
   PLAN_PATH="${PLAN_PATH/#\~/$HOME}"
   if [[ "$PLAN_PATH" != /* ]]; then
@@ -98,6 +119,7 @@ export OPENCODE_DIRECTORY
 export OPENCODE_WAIT_SECONDS="${OPENCODE_WAIT_SECONDS:-120}"
 export OPENCODE_TIMEOUT="${OPENCODE_TIMEOUT:-600}"
 export PYTHONPATH="${PYTHONPATH:-$ROOT/orchestrator}"
+mkdir -p "$ARTIFACTS_DIR" "$LOG_DIR" "$TESTS_DIR" "$DOCS_DIR" "$(dirname "$STATE_DB")"
 RELOAD_FLAG=""
 if [ "${RELOAD:-0}" = "1" ]; then
   RELOAD_FLAG="--reload"

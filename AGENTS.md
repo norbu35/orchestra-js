@@ -6,9 +6,11 @@ This repo is a multi-agent orchestration pipeline for software engineering. It i
 - A React control panel
 
 ### Key Files / Paths
-- `SPEC_ORACLE.yaml`: PRD artifact produced by Oracle.
-- `DESIGN_ARCHITECT.yaml`: Design spec produced by Architect.
-- `PLAN_STRATEGIST.yaml`: Task plan produced by Strategist.
+- `SPEC_ORACLE.yaml`: PRD artifact produced by Oracle (lives in `$PROJECT_ROOT/artifacts`).
+- `DESIGN_ARCHITECT.yaml`: Design spec produced by Architect (lives in `$PROJECT_ROOT/artifacts`).
+- `DOCS_POLICY_ARCHITECT.yaml`: Documentation policy produced by Architect (lives in `$PROJECT_ROOT/artifacts`).
+- `PLAN_STRATEGIST.yaml`: Task plan produced by Strategist (lives in `$PROJECT_ROOT/artifacts`).
+- `DOCS_SCRIBE.yaml`: Documentation summary produced by Scribe (lives in `$PROJECT_ROOT/artifacts/<task_id>/`).
 - OpenCode agent prompts live outside this repo: `~/.config/opencode/agent/*.md`
 - OpenCode config: `~/.config/opencode/opencode.jsonc`
 - Global standards: `~/.config/opencode/AGENTS.md`
@@ -17,12 +19,14 @@ This repo is a multi-agent orchestration pipeline for software engineering. It i
 Brief roles:
 - Oracle: PRD interviewer → outputs `SPEC_ORACLE.yaml`.
 - Architect: design spec author with gated decisions → outputs `DESIGN_ARCHITECT.yaml`.
+- Architect also defines documentation policy → outputs `DOCS_POLICY_ARCHITECT.yaml`.
 - Strategist: task planner → outputs `PLAN_STRATEGIST.yaml`.
 - Artisan: implementer for assigned tasks.
 - Surveyor: research subagent for PRD inputs.
 - Inquisitor: code reviewer/QA (prompt may be empty).
 - Surgeon: fixer for review findings (prompt may be empty).
 - Saboteur: tester/adversarial QA (prompt may be empty).
+- Scribe: documentation writer after QA → outputs `DOCS_SCRIBE.yaml`.
 
 ### Orchestrator Stack
 Location: `~/Workspace/learning/agents/orchestra/`
@@ -64,7 +68,7 @@ Control panel: http://127.0.0.1:5173
 - Orchestrator uses `/api/*` endpoints (FastAPI updated).
 - SQLite state file: `orchestrator/state.db` (delete to reset).
 - Logs written to `logs/orchestrator.log`.
-- Start button: calls `/api/plan/load` then `/api/run`.
+- Start button: calls `/api/plan/load` then `/api/run` using `$PROJECT_ROOT/artifacts/PLAN_STRATEGIST.yaml`.
 - If tasks aren't running, verify OpenCode at `127.0.0.1:4096`.
 - Orchestrator runs a deterministic per-task loop: implement → review → patch → QA, using artifact files for state transitions.
 
@@ -90,10 +94,13 @@ Strategist:
 - Web UI: 5173
 
 ### New Env Vars
-- `WORKSPACE_DIR`: base directory for artifacts (default repo root)
-- `ARTIFACTS_DIR`: artifact output directory (default `$WORKSPACE_DIR/artifacts`)
+- `ARTIFACTS_DIR`: artifact output directory (default `$PROJECT_ROOT/artifacts`)
+- `WORKSPACE_DIR`: code workspace for agent output (default `$PROJECT_ROOT/src`)
+- `TESTS_DIR`: tests directory path (default `$PROJECT_ROOT/test`)
+- `DOCS_DIR`: documentation directory path (default `$PROJECT_ROOT/docs`)
+- `DOCS_POLICY_PATH`: documentation policy path (default `$PROJECT_ROOT/artifacts/DOCS_POLICY_ARCHITECT.yaml`)
 - `MAX_PHASE_ATTEMPTS`: max retries per phase (default 3)
-- `OPENCODE_DIRECTORY`: workspace directory for OpenCode sessions (default `$WORKSPACE_DIR`)
+- `OPENCODE_DIRECTORY`: working directory for OpenCode sessions (default `$WORKSPACE_DIR`)
 - `OPENCODE_WAIT_SECONDS`: polling window for agent completion (default 120)
 - `OPENCODE_TIMEOUT`: request timeout for OpenCode SDK (default 600)
 

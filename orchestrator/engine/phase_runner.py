@@ -191,6 +191,7 @@ def phase_agent_name(phase: Phase) -> str:
         Phase.REVIEW: "inquisitor",
         Phase.PATCH: "surgeon",
         Phase.QA: "sabateur",
+        Phase.DOCS: "scribe",
     }[phase]
 
 
@@ -200,6 +201,7 @@ def _phase_artifact(artifacts: Any, phase: Phase):
         Phase.REVIEW: artifacts.review,
         Phase.PATCH: artifacts.patch,
         Phase.QA: artifacts.qa,
+        Phase.DOCS: artifacts.docs,
     }[phase]
 
 

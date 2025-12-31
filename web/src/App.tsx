@@ -44,6 +44,16 @@ const FEED_FILTERS = [
   { id: "other", label: "Other" }
 ] as const;
 
+const FOLLOW_EVENT_LIMIT = 10;
+const PHASE_ORDER = ["implement", "review", "patch", "qa", "docs"] as const;
+const PHASE_AGENT_LABELS: Record<string, string> = {
+  implement: "Artisan",
+  review: "Inquisitor",
+  patch: "Surgeon",
+  qa: "Saboteur",
+  docs: "Scribe"
+};
+
 type FeedFilterId = typeof FEED_FILTERS[number]["id"];
 
 type LiveEvent = {
@@ -58,7 +68,7 @@ type LiveEvent = {
 
 const DEFAULT_FEED_FILTERS: Record<FeedFilterId, boolean> = FEED_FILTERS.reduce(
   (acc, filter) => {
-    acc[filter.id] = true;
+    acc[filter.id] = !["system", "agent"].includes(filter.id);
     return acc;
   },
   {} as Record<FeedFilterId, boolean>
@@ -113,6 +123,11 @@ const categorizeOpencodeType = (type: string): FeedFilterId => {
   return "other";
 };
 
+const formatTitle = (value: string) =>
+  value
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (match) => match.toUpperCase());
+
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
@@ -123,8 +138,11 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [errorSource, setErrorSource] = useState<"poll" | "action" | null>(null);
   const [streamConnected, setStreamConnected] = useState(false);
+  const [pollConnected, setPollConnected] = useState(false);
+  const [lastPollAt, setLastPollAt] = useState<number | null>(null);
   const [logFilter, setLogFilter] = useState("");
   const [agentLogFilter, setAgentLogFilter] = useState("");
+  const [feedFilter, setFeedFilter] = useState("");
   const [feedFilters, setFeedFilters] = useState<Record<FeedFilterId, boolean>>(
     () => ({ ...DEFAULT_FEED_FILTERS })
   );
@@ -158,6 +176,35 @@ export default function App() {
       minute: "2-digit",
       second: "2-digit"
     });
+  };
+
+  const formatStatusLabel = (value: string) =>
+    value
+      .replace(/[_-]+/g, " ")
+      .replace(/\b\w/g, (match) => match.toUpperCase());
+
+  const statusClass = (value: string) => {
+    const normalized = value.toLowerCase();
+    if (normalized === "in_progress" || normalized === "running") return "status-running";
+    if (normalized === "done" || normalized === "complete" || normalized === "completed") return "status-done";
+    if (normalized === "blocked") return "status-blocked";
+    if (normalized === "pending" || normalized === "retry_scheduled") return "status-pending";
+    if (normalized === "stopped") return "status-blocked";
+    return "status-pending";
+  };
+
+  const formatDuration = (ms: number) => {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const seconds = totalSeconds % 60;
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    const minutes = totalMinutes % 60;
+    const totalHours = Math.floor(totalMinutes / 60);
+    const hours = totalHours % 24;
+    const days = Math.floor(totalHours / 24);
+    if (days > 0) return `${days}d ${hours}h`;
+    if (totalHours > 0) return `${totalHours}h ${minutes}m`;
+    if (totalMinutes > 0) return `${totalMinutes}m ${seconds}s`;
+    return `${seconds}s`;
   };
 
   async function loadTasks() {
@@ -276,6 +323,33 @@ export default function App() {
     }
   }
 
+  const viewLogsForTask = (taskId: string) => {
+    setView("activity");
+    setAgentLogFilter(taskId);
+    setOnlyAlerts(false);
+    requestAnimationFrame(() => {
+      document.getElementById("agent-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const setAllFeedFilters = (enabled: boolean) => {
+    setFeedFilters(
+      FEED_FILTERS.reduce((acc, filter) => {
+        acc[filter.id] = enabled;
+        return acc;
+      }, {} as Record<FeedFilterId, boolean>)
+    );
+  };
+
+  const setOpenCodeOnlyFilters = () => {
+    setFeedFilters(
+      FEED_FILTERS.reduce((acc, filter) => {
+        acc[filter.id] = !["system", "agent"].includes(filter.id);
+        return acc;
+      }, {} as Record<FeedFilterId, boolean>)
+    );
+  };
+
   const clearStream = () => {
     setOpencodeEvents([]);
   };
@@ -285,13 +359,18 @@ export default function App() {
     const tick = async () => {
       try {
         await Promise.all([loadTasks(), loadLogs(), loadAgentLogs()]);
-        if (active && errorSource === "poll") {
+        if (!active) return;
+        setLastPollAt(Date.now());
+        setPollConnected(true);
+        if (errorSource === "poll") {
           setError(null);
           setErrorSource(null);
         }
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : String(err));
-        if (active) setErrorSource("poll");
+        if (!active) return;
+        setPollConnected(false);
+        setError(err instanceof Error ? err.message : String(err));
+        setErrorSource("poll");
       }
     };
     tick();
@@ -482,8 +561,26 @@ export default function App() {
       return date.getTime();
     };
     const ordered = filtered.sort((a, b) => toEpoch(a.ts) - toEpoch(b.ts));
-    return followFeed ? ordered.slice(-10) : ordered;
+    if (!followFeed) return ordered;
+    const opencode = ordered.filter((event) => event.kind === "opencode");
+    const other = ordered.filter((event) => event.kind !== "opencode");
+    const opencodeTail = opencode.slice(-FOLLOW_EVENT_LIMIT);
+    const remaining = Math.max(0, FOLLOW_EVENT_LIMIT - opencodeTail.length);
+    const otherTail = other.slice(-remaining);
+    return [...opencodeTail, ...otherTail].sort((a, b) => toEpoch(a.ts) - toEpoch(b.ts));
   }, [logs, agentLogs, opencodeEvents, feedFilters, followFeed]);
+
+  const filteredLiveEvents = useMemo(() => {
+    const needle = feedFilter.trim().toLowerCase();
+    if (!needle) return liveEvents;
+    return liveEvents.filter((event) => {
+      const label = event.kind === "opencode"
+        ? (EVENT_TYPE_LABELS[event.label] || event.label)
+        : event.label;
+      const haystack = `${event.ts} ${event.task} ${event.kind} ${label} ${event.message}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [liveEvents, feedFilter]);
 
   const feedCounts = useMemo(() => {
     const counts = FEED_FILTERS.reduce((acc, filter) => {
@@ -501,6 +598,11 @@ export default function App() {
 
     return counts;
   }, [logs, agentLogs, opencodeEvents]);
+
+  const pollHealthy = useMemo(() => {
+    if (!pollConnected || !lastPollAt) return false;
+    return Date.now() - lastPollAt < POLL_MS * 3;
+  }, [pollConnected, lastPollAt]);
 
 
   const renderValue = (value: unknown) => {
@@ -763,6 +865,7 @@ export default function App() {
       if (!date || Number.isNaN(date.getTime())) return 0;
       return date.getTime();
     };
+    const now = Date.now();
     const activeTasks = tasks.filter(
       (t) => t.status === "in_progress" || t.current_phase_status === "in_progress"
     );
@@ -774,15 +877,27 @@ export default function App() {
         const summary = extractSummary(log.message);
         return summary.length >= 120;
       });
-      const lastLog = significantLog || logsForTask[logsForTask.length - 1];
-      const summary = lastLog ? extractSummary(lastLog.message) : "No agent output yet.";
+      const latestLog = logsForTask[logsForTask.length - 1];
+      const summaryLog = significantLog || latestLog;
+      const summary = summaryLog ? extractSummary(summaryLog.message) : "No agent output yet.";
+      const startedAt = logsForTask[0]?.ts || "";
+      const lastUpdatedAt = latestLog?.ts || "";
+      const lastUpdateMs = lastUpdatedAt ? now - toEpoch(lastUpdatedAt) : null;
+      const elapsedMs = startedAt ? now - toEpoch(startedAt) : null;
+      const phaseKey = task.current_phase || task.status;
+      const phaseIndex = PHASE_ORDER.indexOf(phaseKey as (typeof PHASE_ORDER)[number]);
+      const progress = phaseIndex >= 0 ? Math.round(((phaseIndex + 1) / PHASE_ORDER.length) * 100) : 0;
+      const agentLabel = PHASE_AGENT_LABELS[phaseKey] || formatTitle(phaseKey || "agent");
       return {
         id: task.id,
         title: task.payload?.title || "Untitled",
-        phase: task.current_phase || task.status,
+        agent: agentLabel,
         phaseStatus: task.current_phase_status || task.status,
-        ts: lastLog?.ts || "",
-        summary
+        summary,
+        lastUpdatedAt,
+        lastUpdatedAgo: lastUpdateMs !== null ? formatDuration(lastUpdateMs) : "",
+        elapsed: elapsedMs !== null ? formatDuration(elapsedMs) : "",
+        progress
       };
     });
   }, [tasks, agentLogs]);
@@ -794,7 +909,7 @@ export default function App() {
     requestAnimationFrame(() => {
       node.scrollTop = node.scrollHeight;
     });
-  }, [followFeed, liveEvents]);
+  }, [followFeed, filteredLiveEvents]);
 
   return (
     <div className="app">
@@ -886,8 +1001,6 @@ export default function App() {
                 {activeTaskCards.map((task) => (
                   <div className="active-task-card" key={task.id}>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <span className="badge status-pill status-running">in progress</span>
-                      <span className="badge status-pill status-phase">{task.phase}</span>
                       <span
                         className={`badge status-pill ${
                           task.phaseStatus === "blocked"
@@ -899,12 +1012,39 @@ export default function App() {
                       >
                         {task.phaseStatus === "blocked" ? "blocked" : task.phaseStatus === "done" ? "done" : "in progress"}
                       </span>
+                      <span className="badge status-pill status-phase">{task.agent}</span>
                     </div>
                     <div style={{ fontWeight: 600 }}>
                       {task.id} — {task.title}
                     </div>
-                    <div style={{ color: "var(--muted)", fontSize: 12 }}>
-                      {task.ts ? formatTimestamp(task.ts) : "Awaiting output"}
+                    <div className="task-meta">
+                      {task.lastUpdatedAt ? (
+                        <>
+                          <span>Updated {task.lastUpdatedAgo} ago</span>
+                          {task.elapsed && <span>• Elapsed {task.elapsed}</span>}
+                        </>
+                      ) : (
+                        <span>Awaiting output</span>
+                      )}
+                      <button
+                        className="link-button"
+                        type="button"
+                        onClick={() => viewLogsForTask(task.id)}
+                      >
+                        View logs
+                      </button>
+                    </div>
+                    <div className="progress-bar" aria-label={`Progress ${task.progress}%`}>
+                      <div
+                        className={`progress-fill ${
+                          task.phaseStatus === "blocked"
+                            ? "progress-blocked"
+                            : task.phaseStatus === "done"
+                            ? "progress-done"
+                            : "progress-running"
+                        }`}
+                        style={{ width: `${task.progress}%` }}
+                      />
                     </div>
                     <div className="summary-snippet">
                       {task.summary}
@@ -927,9 +1067,11 @@ export default function App() {
                 {tasks.map((t) => (
                   <tr key={t.id}>
                     <td>{t.id} — {t.payload?.title || "Untitled"}</td>
-                    <td>
+                    <td className="task-status-cell">
                       <div style={{ display: "grid", gap: 4 }}>
-                        <span className="badge">{t.status}</span>
+                        <span className={`badge status-pill ${statusClass(t.status || "pending")}`}>
+                          {formatStatusLabel(t.status || "unknown")}
+                        </span>
                         {t.retry_at && t.status === "retry_scheduled" && (
                           <span style={{ color: "var(--muted)", fontSize: 12 }}>
                             retry at {formatTimestamp(t.retry_at)}
@@ -942,7 +1084,7 @@ export default function App() {
                         )}
                         {(t.status === "blocked" || t.status === "retry_scheduled") && (
                           <button
-                            className="chip"
+                            className="action-button"
                             type="button"
                             onClick={() => retryTask(t.id)}
                           >
@@ -963,7 +1105,7 @@ export default function App() {
 
       {view === "activity" && (
         <>
-          <section className="panel">
+          <section className="panel" id="agent-logs">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <h2>System Logs</h2>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1076,11 +1218,32 @@ export default function App() {
                   <h2 style={{ margin: 0 }}>Activity Stream</h2>
                   <span className={`live-indicator ${streamConnected ? "on" : "off"}`}>
                     <span className="live-dot" />
-                    Live
+                    OpenCode
+                  </span>
+                  <span className={`live-indicator ${pollHealthy ? "on" : "off"}`}>
+                    <span className="live-dot" />
+                    Polling
                   </span>
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div className="chip-group">
+                  <button className="chip" type="button" onClick={() => setAllFeedFilters(true)}>
+                    All
+                  </button>
+                  <button className="chip" type="button" onClick={setOpenCodeOnlyFilters}>
+                    OpenCode
+                  </button>
+                  <button className="chip" type="button" onClick={() => setAllFeedFilters(false)}>
+                    None
+                  </button>
+                </div>
+                <input
+                  className="filter-input"
+                  placeholder="Search activity..."
+                  value={feedFilter}
+                  onChange={(e) => setFeedFilter(e.target.value)}
+                />
                 <div className="chip-group">
                   {FEED_FILTERS.map((filter) => (
                     <button
@@ -1103,37 +1266,41 @@ export default function App() {
                       d="M9 3h6l1 2h5v2H3V5h5l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9z"
                     />
                   </svg>
-                  Clear Stream
+                  Clear OpenCode Events
                 </button>
               </div>
             </div>
             <div className="live-feed-scroll" ref={liveFeedRef}>
-              {liveEvents.length === 0 && (
+              {filteredLiveEvents.length === 0 && (
                 <div className="notice">No recent activity from selected sources.</div>
               )}
-              {liveEvents.map((event) => (
-                <div
-                  key={event.id}
-                  style={{
-                    display: "grid",
-                    gap: 6,
-                    padding: "10px 12px",
-                    borderRadius: 14,
-                    border: "1px solid var(--line)",
-                    background: "rgba(12, 17, 29, 0.7)"
-                  }}
-                >
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                    <span className="badge">{event.kind}</span>
-                    <span className="badge">{event.label}</span>
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}>{formatTimestamp(event.ts)}</span>
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}>Task: {event.task}</span>
+              {filteredLiveEvents.map((event) => {
+                const eventLabel =
+                  event.kind === "opencode" ? (EVENT_TYPE_LABELS[event.label] || event.label) : event.label;
+                return (
+                  <div
+                    key={event.id}
+                    style={{
+                      display: "grid",
+                      gap: 6,
+                      padding: "10px 12px",
+                      borderRadius: 14,
+                      border: "1px solid var(--line)",
+                      background: "rgba(12, 17, 29, 0.7)"
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                      <span className="badge">{event.kind}</span>
+                      <span className="badge">{eventLabel}</span>
+                      <span style={{ color: "var(--muted)", fontSize: 12 }}>{formatTimestamp(event.ts)}</span>
+                      <span style={{ color: "var(--muted)", fontSize: 12 }}>Task: {event.task}</span>
+                    </div>
+                    <div style={{ fontFamily: "\"IBM Plex Mono\", monospace", fontSize: 12 }}>
+                      {formatLiveMessage(event.message)}
+                    </div>
                   </div>
-                  <div style={{ fontFamily: "\"IBM Plex Mono\", monospace", fontSize: 12 }}>
-                    {formatLiveMessage(event.message)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
               <button

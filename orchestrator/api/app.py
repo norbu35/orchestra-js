@@ -60,8 +60,12 @@ scheduler = Scheduler(
     MAX_CONCURRENCY,
     config.max_phase_attempts,
     config.artifacts_dir,
+    config.project_root,
     config.workspace_dir,
+    config.tests_dir,
+    config.docs_dir,
     config.tests_manifest_path,
+    config.docs_policy_path,
     config.plan_repair_max_attempts,
 )
 

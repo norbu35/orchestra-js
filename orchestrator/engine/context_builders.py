@@ -61,6 +61,18 @@ def tests_context(
     return "\n".join(lines)
 
 
+def docs_policy_context(policy_path: Path) -> str | None:
+    if not policy_path.exists():
+        return None
+    try:
+        content = policy_path.read_text(encoding="utf-8").strip()
+    except Exception:
+        return f"Documentation policy:\n- (failed to read {policy_path})"
+    if not content:
+        return f"Documentation policy:\n- (empty file at {policy_path})"
+    return f"Documentation policy ({policy_path}):\n{content}"
+
+
 def review_context(workspace_dir: Path) -> str:
     repo_root = _git_repo_root(workspace_dir)
     if not repo_root:
@@ -116,6 +128,7 @@ def _tests_for_phase(phase: Phase, required: list[str]) -> list[str]:
         Phase.REVIEW: set(),
         Phase.PATCH: set(),
         Phase.QA: {"integration", "e2e"},
+        Phase.DOCS: set(),
     }
     allowed = mapping.get(phase, set())
     return [t for t in required if t in allowed]

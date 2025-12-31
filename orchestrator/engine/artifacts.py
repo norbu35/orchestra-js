@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,7 @@ class ArtifactSpec:
     allowed_statuses: set[str]
     ok_statuses: set[str]
     status_path: list[str]
+    required_fields: list[list[str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,12 @@ def read_artifact(path: Path, spec: ArtifactSpec) -> ArtifactResult:
         return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=None, payload=data)
     if status not in spec.allowed_statuses:
         return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
+    for required_path in spec.required_fields:
+        value = _read_path(data, required_path)
+        if value is None:
+            return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
+        if isinstance(value, str) and not value.strip():
+            return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
     ok = status in spec.ok_statuses
     return ArtifactResult(path=path, exists=True, valid=True, ok=ok, status=status, payload=data)
 
@@ -64,4 +71,3 @@ def _read_path(data: dict[str, Any], path: list[str]) -> Any:
             return None
         current = current.get(key)
     return current
-
