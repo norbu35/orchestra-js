@@ -57,7 +57,17 @@ def merge_repaired_tasks(
     if expected_ids:
         repaired_map = {task_id: task for task_id, task in repaired_map.items() if task_id in expected_ids}
     merged = []
-    allowed_keys = {"id", "acceptance_criteria", "tests_required", "test_names", "test_notes"}
+    allowed_keys = {
+        "id",
+        "acceptance_criteria",
+        "tests_required",
+        "test_names",
+        "test_notes",
+        "requirement_refs",
+        "design_refs",
+        "estimate_days",
+        "on_critical_path",
+    }
     for task in tasks:
         if not isinstance(task, dict):
             merged.append(task)
@@ -75,6 +85,10 @@ def merge_repaired_tasks(
         else:
             merged.append(task)
     updated["tasks"] = merged
+    if "critical_path" in repaired_payload:
+        updated["critical_path"] = repaired_payload["critical_path"]
+    if "requirement_coverage" in repaired_payload:
+        updated["requirement_coverage"] = repaired_payload["requirement_coverage"]
     return updated
 
 
@@ -100,14 +114,22 @@ def build_plan_repair_prompt(
     else:
         invalid_tasks = []
     invalid_tasks_text = yaml.safe_dump({"tasks": invalid_tasks}, sort_keys=False).strip()
+    critical_path_text = yaml.safe_dump(
+        {"critical_path": plan.get("critical_path", [])}, sort_keys=False
+    ).strip()
+    requirement_coverage_text = yaml.safe_dump(
+        {"requirement_coverage": plan.get("requirement_coverage", [])}, sort_keys=False
+    ).strip()
     return "\n".join(
         [
             "You are STRATEGIST. Repair only the invalid tasks so the plan passes validation.",
             "Requirements:",
-            "- Output YAML with a single top-level key: tasks.",
-            "- Include only the tasks that need changes (by id).",
-            "- Do not change task IDs, dependencies, estimates, or scope.",
-            "- Only fix acceptance_criteria structure and test metadata (tests_required/test_names) as needed.",
+            "- Output YAML with top-level keys: tasks, critical_path, requirement_coverage (include only what you change).",
+            "- Include only the tasks that need changes (by id) under tasks.",
+            "- Do not change task IDs, dependencies, or scope.",
+            "- You may fix: acceptance_criteria, tests_required/test_names/test_notes, requirement_refs, design_refs, estimate_days, on_critical_path.",
+            "- If you change on_critical_path flags, update critical_path accordingly.",
+            "- If you change requirement_refs, update requirement_coverage accordingly.",
             "- Each acceptance_criteria item must be an object with:",
             "  - criterion: string",
             "  - verify: { type: command|outcome, value: <string>, expect: <string optional> }",
@@ -127,6 +149,16 @@ def build_plan_repair_prompt(
             "Invalid tasks excerpt:",
             "```yaml",
             invalid_tasks_text,
+            "```",
+            "",
+            "Current critical_path:",
+            "```yaml",
+            critical_path_text,
+            "```",
+            "",
+            "Current requirement_coverage:",
+            "```yaml",
+            requirement_coverage_text,
             "```",
         ]
     )

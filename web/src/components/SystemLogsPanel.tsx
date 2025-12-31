@@ -1,0 +1,86 @@
+import { formatTimestamp, formatTitle } from "../lib/format";
+import type { Log } from "../lib/types";
+
+type SystemLogsPanelProps = {
+  filteredLogs: Log[];
+  logLimit: number;
+  setLogLimit: (value: number) => void;
+  logFilter: string;
+  setLogFilter: (value: string) => void;
+  onlyAlerts: boolean;
+  setOnlyAlerts: (value: boolean | ((prev: boolean) => boolean)) => void;
+  renderSystemLogMessage: (log: Log, options?: { showTaskBadge?: boolean }) => JSX.Element;
+};
+
+export const SystemLogsPanel = ({
+  filteredLogs,
+  logLimit,
+  setLogLimit,
+  logFilter,
+  setLogFilter,
+  onlyAlerts,
+  setOnlyAlerts,
+  renderSystemLogMessage
+}: SystemLogsPanelProps) => (
+  <section className="panel" id="system-logs">
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+      <h2>System Logs</h2>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <button
+          className={`chip ${onlyAlerts ? "active" : ""}`}
+          onClick={() => setOnlyAlerts((prev) => !prev)}
+          type="button"
+        >
+          Alerts Only
+        </button>
+        <select
+          className="filter-input"
+          value={logLimit}
+          onChange={(e) => setLogLimit(Number(e.target.value))}
+        >
+          {[50, 120, 200].map((count) => (
+            <option key={count} value={count}>
+              Last {count}
+            </option>
+          ))}
+        </select>
+        <input
+          className="filter-input"
+          placeholder="Filter system logs..."
+          value={logFilter}
+          onChange={(e) => setLogFilter(e.target.value)}
+        />
+      </div>
+    </div>
+    <div className="system-log-scroll">
+      <div className="system-log-list">
+        {filteredLogs.slice(0, logLimit).length === 0 && (
+          <div className="notice">No system logs yet.</div>
+        )}
+        {filteredLogs.slice(0, logLimit).map((l) => {
+          const level = (l.level || "info").toLowerCase();
+          const levelColor =
+            level.includes("error")
+              ? "#f87171"
+              : level.includes("warn")
+              ? "#fbbf24"
+              : "#38bdf8";
+          return (
+            <div key={l.id} className="system-log-row">
+              <div className="system-log-meta">
+                <div className="system-log-time">{formatTimestamp(l.ts)}</div>
+                <div className="system-log-pills">
+                  <span className="badge" style={{ borderColor: levelColor, color: levelColor }}>
+                    {formatTitle(l.level || "info")}
+                  </span>
+                  {l.task_id && <span className="badge">Task {l.task_id}</span>}
+                </div>
+              </div>
+              <div className="system-log-body">{renderSystemLogMessage(l, { showTaskBadge: false })}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+);

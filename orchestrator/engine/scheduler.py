@@ -511,6 +511,12 @@ def _errors_repairable(errors: list[PlanValidationError]) -> bool:
         "tests_required",
         "test_names",
         "test_notes",
+        "requirement_refs",
+        "design_refs",
+        "estimate_days",
+        "on_critical_path",
+        "critical_path",
+        "requirement_coverage",
     )
     for err in errors:
         if not err.field:
