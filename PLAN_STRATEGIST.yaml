@@ -1,0 +1,1141 @@
+protocol_version: 1
+artifact:
+  id: "PLAN_STRATEGIST"
+  filename: "PLAN_STRATEGIST.yaml"
+  owner_agent: "Strategist"
+  status: "draft"
+  last_updated_utc: "TBD"
+
+inputs:
+  design_spec: "DESIGN_ARCHITECT.yaml"
+  prd_spec: "SPEC_ORACLE.yaml"
+
+summary:
+  total_tasks: 33
+  total_estimated_days: 20.5
+  critical_path_days: 13.25
+  parallel_capacity: "3 streams can run concurrently (Backend, Web Client, Mobile Client)"
+  blocked_tasks: 1
+  high_risk_tasks: 2
+
+milestones:
+  - id: "M0"
+    name: "Project Setup"
+    description: "Initialize repositories, configure development environment, set up infrastructure"
+    exit_criteria:
+      - Backend and frontend repositories initialized with TypeScript
+      - PostgreSQL database running in Docker with schema V1
+      - Docker Compose configuration for all services
+      - CI/CD pipeline configured
+    estimated_completion_days: 4
+    tasks: ["T001", "T002", "T003", "T004", "T005", "T006"]
+
+  - id: "M1"
+    name: "Core Backend API"
+    description: "Implement authentication, jobs, and applications APIs with full CRUD operations"
+    exit_criteria:
+      - User authentication via Firebase token verification working
+      - Job creation and listing endpoints functional
+      - Application submission workflow complete
+      - Role-based access control implemented
+      - Integration tests passing for core flows
+    estimated_completion_days: 9.25
+    tasks: ["T007", "T008", "T009", "T010", "T011", "T012", "T013", "T014", "T015", "T016", "T017"]
+
+  - id: "M2"
+    name: "Client Workflows & Frontend"
+    description: "Implement hiring, completion, reviews, and connect web/mobile clients"
+    exit_criteria:
+      - Client can hire tasker and mark job complete
+      - Credit transfer workflow working end-to-end
+      - Review submission and display working
+      - Tasker profiles showing history and reviews
+      - Web client connected to all backend APIs
+      - Mobile client connected to all backend APIs
+    estimated_completion_days: 7.25
+    tasks: ["T018", "T019", "T020", "T021", "T022", "T023", "T024", "T025", "T026", "T027", "T028", "T029", "T030"]
+
+  - id: "M3"
+    name: "Production Ready"
+    description: "Complete i18n, testing, deployment configuration, and documentation"
+    exit_criteria:
+      - English and Mongolian language toggle working on both clients
+      - All automated tests passing
+      - Production deployment configuration complete
+      - Documentation updated for deployment and operation
+    estimated_completion_days: 0
+    tasks: ["T031", "T032", "T033"]
+
+tasks:
+  - id: "T001"
+    title: "Initialize backend project structure"
+    area: "setup"
+    description: "Create Express + TypeScript backend project with proper folder structure, linting, and configuration"
+    requirement_refs: []
+    design_refs: ["Backend API"]
+    depends_on: []
+    blocked_by: []
+    parallelizable_with: ["T004", "T005"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - Project initialized with Express and TypeScript
+      - Folder structure created (src, routes, controllers, services, models, middleware)
+      - ESLint and Prettier configured
+      - package.json with proper scripts (dev, build, test)
+    deliverables:
+      - Backend project structure with configuration files
+      - package.json with dependencies
+    notes: ""
+
+  - id: "T002"
+    title: "Set up PostgreSQL in Docker"
+    area: "infra"
+    description: "Configure PostgreSQL Docker container with persistent volume and Docker Compose orchestration"
+    requirement_refs: []
+    design_refs: ["PostgreSQL"]
+    depends_on: ["T001"]
+    blocked_by: []
+    parallelizable_with: ["T004", "T005"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - PostgreSQL container running via Docker Compose
+      - Persistent volume configured for data persistence
+      - Database connection working from backend
+      - Environment variables configured for database URL
+    deliverables:
+      - docker-compose.yml with PostgreSQL service
+      - .env.example with database configuration
+    notes: ""
+
+  - id: "T003"
+    title: "Create database schema and migrations"
+    area: "data"
+    description: "Implement all database tables (User, Job, Application, Transaction, Review) with proper constraints and indexes"
+    requirement_refs: ["FR-1", "FR-2", "FR-3", "FR-5", "FR-6", "FR-7"]
+    design_refs: ["User", "Job", "Application", "Transaction", "Review"]
+    depends_on: ["T002"]
+    blocked_by: []
+    parallelizable_with: ["T007"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - All 5 tables created with correct fields and types
+      - Foreign key constraints enforced
+      - Indexes created on all specified columns
+      - Unique constraints on firebase_uid and email for User
+      - Unique constraint on (job_id, tasker_id) for Application
+      - Unique constraint on job_id for Review
+      - Migration script runs successfully and is reproducible
+    deliverables:
+      - SQL migration file or database schema
+      - Migration script documentation
+    notes: ""
+
+  - id: "T004"
+    title: "Initialize web client project (React)"
+    area: "setup"
+    description: "Create React web app project with TypeScript, folder structure, and build configuration"
+    requirement_refs: []
+    design_refs: ["Web Client"]
+    depends_on: []
+    blocked_by: []
+    parallelizable_with: ["T001", "T002", "T005"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - React project initialized with TypeScript
+      - Folder structure created (pages, components, services, hooks)
+      - ESLint and Prettier configured
+      - Build and dev scripts working
+    deliverables:
+      - Web client project structure with configuration
+      - package.json with dependencies
+    notes: ""
+
+  - id: "T005"
+    title: "Initialize mobile client project (React Native)"
+    area: "setup"
+    description: "Create React Native mobile app project with TypeScript, folder structure, and build configuration"
+    requirement_refs: []
+    design_refs: ["Mobile Client"]
+    depends_on: []
+    blocked_by: []
+    parallelizable_with: ["T001", "T002", "T004"]
+    estimate_days: 0.5
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "React Native setup can have platform-specific issues"
+    on_critical_path: false
+    acceptance_criteria:
+      - React Native project initialized with TypeScript
+      - Project builds for at least iOS or Android
+      - Folder structure created (screens, components, services, navigation)
+      - ESLint and Prettier configured
+    deliverables:
+      - Mobile client project structure with configuration
+      - package.json with dependencies
+    notes: ""
+
+  - id: "T006"
+    title: "Set up CI/CD pipeline"
+    area: "infra"
+    description: "Configure automated testing and deployment pipeline using GitHub Actions or similar"
+    requirement_refs: []
+    design_refs: []
+    depends_on: ["T001", "T004", "T005"]
+    blocked_by: []
+    parallelizable_with: ["T003", "T007"]
+    estimate_days: 0.5
+    complexity: "medium"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - CI pipeline runs tests on all code changes
+      - Build process succeeds for backend, web, and mobile
+      - CD pipeline configured for deployment to VPS
+      - Environment secrets properly configured
+    deliverables:
+      - CI/CD configuration files
+      - Deployment documentation
+    notes: ""
+
+  - id: "T007"
+    title: "Implement Firebase Admin SDK integration"
+    area: "integration"
+    description: "Integrate Firebase Admin SDK for token verification and configure Firebase project connection"
+    requirement_refs: ["FR-1"]
+    design_refs: ["Firebase Auth", "Auth API"]
+    depends_on: ["T001"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T003"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "high"
+    risk_notes: "External service dependency; requires Firebase project configuration"
+    on_critical_path: true
+    acceptance_criteria:
+      - Firebase Admin SDK installed and configured
+      - Token verification function working with Firebase Auth
+      - Proper error handling for invalid/expired tokens
+      - Unit tests for token verification logic
+    deliverables:
+      - Firebase Admin SDK configuration
+      - Token verification utility functions
+      - Unit tests for authentication
+    notes: "Blocked by Firebase project ID and config (Q001)"
+
+  - id: "T008"
+    title: "Create database repositories for all entities"
+    area: "backend"
+    description: "Implement data access layer with CRUD operations for User, Job, Application, Transaction, Review entities"
+    requirement_refs: []
+    design_refs: ["User", "Job", "Application", "Transaction", "Review"]
+    depends_on: ["T003"]
+    blocked_by: []
+    parallelizable_with: ["T009"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - Repository classes for all 5 entities
+      - CRUD operations implemented for each entity
+      - Proper connection pooling and error handling
+      - Unit tests with test database
+    deliverables:
+      - Repository classes for User, Job, Application, Transaction, Review
+      - Database connection configuration
+      - Unit tests for repositories
+    notes: ""
+
+  - id: "T009"
+    title: "Implement authentication middleware"
+    area: "backend"
+    description: "Create Express middleware to verify Firebase tokens, extract user info, and enforce role-based access"
+    requirement_refs: ["FR-1"]
+    design_refs: ["Firebase Auth", "Auth API"]
+    depends_on: ["T007"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T008"]
+    estimate_days: 0.5
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Authorization logic needs to be robust"
+    on_critical_path: true
+    acceptance_criteria:
+      - Middleware verifies Firebase ID tokens from Authorization header
+      - User object attached to request context with role
+      - Role-based access control enforcement (client vs tasker)
+      - Proper error responses for unauthorized/forbidden requests
+      - Unit tests for middleware
+    deliverables:
+      - Authentication middleware
+      - Authorization utility functions
+      - Unit tests for auth middleware
+    notes: "Blocked by Q001"
+
+  - id: "T010"
+    title: "Implement user registration and profile APIs"
+    area: "backend"
+    description: "Create POST /auth/verify-token, GET /users/me, GET /users/:id/profile endpoints"
+    requirement_refs: ["FR-1", "FR-7"]
+    design_refs: ["Auth API", "Users API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T011"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - POST /auth/verify-token verifies Firebase token and creates user if not exists
+      - New clients receive 200,000 MNT initial credits
+      - GET /users/me returns current user profile
+      - GET /users/:id/profile returns tasker profile with completed jobs count and reviews
+      - Integration tests for all user endpoints
+    deliverables:
+      - Auth routes and controllers
+      - User profile routes and controllers
+      - Integration tests
+    notes: "Blocked by Q001"
+
+  - id: "T011"
+    title: "Implement job posting and browsing APIs"
+    area: "backend"
+    description: "Create POST /jobs, GET /jobs, GET /jobs/:id endpoints"
+    requirement_refs: ["FR-2", "FR-3"]
+    design_refs: ["Jobs API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T010"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - POST /jobs creates job for authenticated clients
+      - Validation for title, description, budget
+      - GET /jobs returns list of open jobs
+      - GET /jobs/:id returns single job details
+      - Integration tests for job endpoints
+    deliverables:
+      - Job routes and controllers
+      - Input validation schemas
+      - Integration tests
+    notes: "Blocked by Q001"
+
+  - id: "T012"
+    title: "Implement application submission API"
+    area: "backend"
+    description: "Create POST /jobs/:id/applications endpoint for taskers"
+    requirement_refs: ["FR-3"]
+    design_refs: ["Applications API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T013"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - POST /jobs/:id/applications creates application for authenticated taskers
+      - Validation for proposed_rate
+      - Prevents duplicate applications from same tasker for same job
+      - Only allows applications for jobs with status='open'
+      - Integration tests
+    deliverables:
+      - Application routes and controllers
+      - Integration tests
+    notes: "Blocked by Q001"
+
+  - id: "T013"
+    title: "Implement application listing and hiring APIs"
+    area: "backend"
+    description: "Create GET /jobs/:id/applications and POST /jobs/:id/hire endpoints for clients"
+    requirement_refs: ["FR-4"]
+    design_refs: ["Jobs API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T012"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Hiring workflow involves multiple database updates"
+    on_critical_path: true
+    acceptance_criteria:
+      - GET /jobs/:id/applications returns applications for job owner only
+      - POST /jobs/:id/hire accepts application and rejects others
+      - Job status updated to 'hired'
+      - Accepted application status set to 'accepted', others to 'rejected'
+      - Transaction ensures atomic updates
+      - Integration tests for hiring workflow
+    deliverables:
+      - Application listing and hiring routes
+      - Integration tests for complete hiring flow
+    notes: "Blocked by Q001"
+
+  - id: "T014"
+    title: "Implement job completion and credit transfer API"
+    area: "backend"
+    description: "Create POST /jobs/:id/complete endpoint with credit transfer logic"
+    requirement_refs: ["FR-5"]
+    design_refs: ["Jobs API", "Transaction"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T015"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Involves financial transaction; must ensure atomicity and correctness"
+    on_critical_path: true
+    acceptance_criteria:
+      - POST /jobs/:id/complete marks job as completed
+      - Credits transferred from client to tasker equal to proposed_rate
+      - Transaction record created with amount and logged_rate
+      - User.credits updated for both client and tasker
+      - Job status updated to 'completed'
+      - Transaction ensures all updates or none
+      - Integration tests for credit transfer
+    deliverables:
+      - Job completion and credit transfer routes
+      - Transaction handling logic
+      - Integration tests
+    notes: "Blocked by Q001"
+
+  - id: "T015"
+    title: "Implement review submission API"
+    area: "backend"
+    description: "Create POST /reviews endpoint for clients to review taskers"
+    requirement_refs: ["FR-6"]
+    design_refs: ["Reviews API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T014"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - POST /reviews creates review for authenticated client
+      - Validation for rating (1-5) and comment
+      - Only allows review after job is completed
+      - Prevents duplicate reviews for same job
+      - Integration tests
+    deliverables:
+      - Review routes and controllers
+      - Integration tests
+    notes: "Blocked by Q001"
+
+  - id: "T016"
+    title: "Implement transaction listing API (admin)"
+    area: "backend"
+    description: "Create GET /transactions endpoint for pricing data extraction"
+    requirement_refs: ["FR-5"]
+    design_refs: ["Transactions API"]
+    depends_on: ["T008", "T009"]
+    blocked_by: ["Q001"]
+    parallelizable_with: []
+    estimate_days: 0.25
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - GET /transactions returns all transactions
+      - Optional: Admin role check (deferred to v1)
+      - Integration tests
+    deliverables:
+      - Transaction listing routes
+      - Integration tests
+    notes: "Admin role optional for v1; may defer authorization"
+
+  - id: "T017"
+    title: "Write integration tests for core backend workflows"
+    area: "testing"
+    description: "Create end-to-end integration tests for registration, job posting, application, hiring, completion, review"
+    requirement_refs: []
+    design_refs: []
+    depends_on: ["T010", "T011", "T012", "T013", "T014", "T015"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T018"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: true
+    acceptance_criteria:
+      - Integration test for complete user registration and login flow
+      - Integration test for job creation and browsing
+      - Integration test for application submission and hiring
+      - Integration test for job completion and credit transfer
+      - Integration test for review submission
+      - All tests passing with test database
+    deliverables:
+      - Integration test suite
+      - Test fixtures and seed data
+    notes: "Blocked by Q001"
+
+  - id: "T018"
+    title: "Set up i18next for web client"
+    area: "frontend"
+    description: "Configure i18next internationalization framework in React web app"
+    requirement_refs: ["FR-8"]
+    design_refs: ["Web Client"]
+    depends_on: ["T004"]
+    blocked_by: []
+    parallelizable_with: ["T017", "T021"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - i18next configured with English and Mongolian languages
+      - Language toggle component created
+      - Language preference persisted in localStorage
+      - Context provider for language state
+    deliverables:
+      - i18next configuration
+      - Language toggle component
+      - Language context provider
+    notes: ""
+
+  - id: "T019"
+    title: "Create authentication flow for web client"
+    area: "frontend"
+    description: "Implement Firebase authentication UI (Facebook + Phone OTP) and token handling"
+    requirement_refs: ["FR-1"]
+    design_refs: ["Web Client", "Firebase Auth"]
+    depends_on: ["T004", "T018"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T020", "T022"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Firebase Client SDK integration; requires OAuth configuration"
+    on_critical_path: false
+    acceptance_criteria:
+      - Firebase Client SDK configured
+      - Login screen with Facebook and Phone OTP options
+      - Role selection (client/tasker) during registration
+      - Firebase token stored and sent with API requests
+      - Error handling for authentication failures
+      - Protected routes redirect to login
+    deliverables:
+      - Authentication pages and components
+      - Firebase Client SDK integration
+      - Auth context and hooks
+    notes: "Blocked by Q001"
+
+  - id: "T020"
+    title: "Create job posting UI for web client"
+    area: "frontend"
+    description: "Implement job creation form with title, description, and budget fields"
+    requirement_refs: ["FR-2"]
+    design_refs: ["Web Client", "Jobs API"]
+    depends_on: ["T019"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T019", "T022"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Job creation form with validation
+      - Fields for title, description, budget (MNT)
+      - Submit to POST /jobs endpoint
+      - Success/error feedback
+      - Navigation to job list after creation
+    deliverables:
+      - Job posting form component
+      - Job posting page
+    notes: "Blocked by Q001"
+
+  - id: "T021"
+    title: "Create job browsing UI for web client"
+    area: "frontend"
+    description: "Implement job listing and detail views for taskers"
+    requirement_refs: ["FR-3"]
+    design_refs: ["Web Client", "Jobs API"]
+    depends_on: ["T018"]
+    blocked_by: []
+    parallelizable_with: ["T017", "T018"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Job list page showing open jobs
+      - Job detail page with full information
+      - Fetch from GET /jobs and GET /jobs/:id endpoints
+      - Responsive design
+      - Loading and error states
+    deliverables:
+      - Job list component and page
+      - Job detail component and page
+    notes: ""
+
+  - id: "T022"
+    title: "Create application submission UI for web client"
+    area: "frontend"
+    description: "Implement tasker application form with proposed rate input"
+    requirement_refs: ["FR-3"]
+    design_refs: ["Web Client", "Applications API"]
+    depends_on: ["T021"]
+    blocked_by: []
+    parallelizable_with: ["T019", "T020"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Application form on job detail page
+      - Proposed rate input field (MNT)
+      - Submit to POST /jobs/:id/applications endpoint
+      - Prevent duplicate applications
+      - Success/error feedback
+    deliverables:
+      - Application form component
+      - Application submission logic
+    notes: ""
+
+  - id: "T023"
+    title: "Create application listing and hiring UI for web client"
+    area: "frontend"
+    description: "Implement client view for applications and hiring interface"
+    requirement_refs: ["FR-4"]
+    design_refs: ["Web Client", "Jobs API"]
+    depends_on: ["T019"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T024", "T027"]
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Requires tasker profile display and decision workflow"
+    on_critical_path: false
+    acceptance_criteria:
+      - Applications list page for job owner
+      - Show tasker profile, proposed rate, and history
+      - Hire button to accept application
+      - Confirm hire dialog
+      - Submit to POST /jobs/:id/hire endpoint
+      - Update job status after hiring
+    deliverables:
+      - Applications list component
+      - Application card with tasker info
+      - Hiring confirmation dialog
+    notes: "Blocked by Q001"
+
+  - id: "T024"
+    title: "Create job completion and credit transfer UI for web client"
+    area: "frontend"
+    description: "Implement client interface to mark job complete and view credit transfer"
+    requirement_refs: ["FR-5"]
+    design_refs: ["Web Client", "Jobs API"]
+    depends_on: ["T023"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T023", "T027"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Complete job button for hired jobs
+      - Confirm completion dialog
+      - Submit to POST /jobs/:id/complete endpoint
+      - Display updated credit balances
+      - Show transaction confirmation
+    deliverables:
+      - Job completion button
+      - Completion confirmation dialog
+      - Credit balance display
+    notes: "Blocked by Q001"
+
+  - id: "T025"
+    title: "Create review submission UI for web client"
+    area: "frontend"
+    description: "Implement client review form for completed jobs"
+    requirement_refs: ["FR-6"]
+    design_refs: ["Web Client", "Reviews API"]
+    depends_on: ["T024"]
+    blocked_by: ["Q001"]
+    parallelizable_with: ["T026"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Review form for completed jobs
+      - Star rating input (1-5)
+      - Comment text field
+      - Submit to POST /reviews endpoint
+      - Success/error feedback
+    deliverables:
+      - Review form component
+      - Review submission logic
+    notes: "Blocked by Q001"
+
+  - id: "T026"
+    title: "Create tasker profile UI for web client"
+    area: "frontend"
+    description: "Implement tasker profile page with completed jobs count and reviews"
+    requirement_refs: ["FR-7"]
+    design_refs: ["Web Client", "Users API"]
+    depends_on: ["T021"]
+    blocked_by: []
+    parallelizable_with: ["T025"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Tasker profile page
+      - Display completed jobs count
+      - Display all reviews with rating and comment
+      - Fetch from GET /users/:id/profile endpoint
+      - Responsive design
+    deliverables:
+      - Tasker profile page
+      - Review list component
+    notes: ""
+
+  - id: "T027"
+    title: "Set up i18next for mobile client"
+    area: "frontend"
+    description: "Configure i18next internationalization framework in React Native mobile app"
+    requirement_refs: ["FR-8"]
+    design_refs: ["Mobile Client"]
+    depends_on: ["T005"]
+    blocked_by: []
+    parallelizable_with: ["T023", "T024"]
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - i18next configured with English and Mongolian languages
+      - Language toggle component created
+      - Language preference persisted in AsyncStorage
+      - Context provider for language state
+    deliverables:
+      - i18next configuration for React Native
+      - Language toggle component
+      - Language context provider
+    notes: ""
+
+  - id: "T028"
+    title: "Create authentication flow for mobile client"
+    area: "frontend"
+    description: "Implement Firebase authentication UI (Facebook + Phone OTP) and token handling in React Native"
+    requirement_refs: ["FR-1"]
+    design_refs: ["Mobile Client", "Firebase Auth"]
+    depends_on: ["T005", "T027"]
+    blocked_by: ["Q001"]
+    parallelizable_with: []
+    estimate_days: 1
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "React Native Firebase integration can be complex"
+    on_critical_path: false
+    acceptance_criteria:
+      - Firebase Client SDK configured for React Native
+      - Login screen with Facebook and Phone OTP options
+      - Role selection (client/tasker) during registration
+      - Firebase token stored and sent with API requests
+      - Error handling for authentication failures
+      - Protected navigation routes
+    deliverables:
+      - Authentication screens and components
+      - Firebase Client SDK integration for React Native
+      - Auth context and hooks
+    notes: "Blocked by Q001"
+
+  - id: "T029"
+    title: "Implement core workflow screens for mobile client"
+    area: "frontend"
+    description: "Create all screens for job browsing, posting, applications, hiring, completion, reviews, and profiles"
+    requirement_refs: ["FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "FR-7"]
+    design_refs: ["Mobile Client", "Jobs API", "Applications API", "Reviews API", "Users API"]
+    depends_on: ["T028"]
+    blocked_by: ["Q001"]
+    parallelizable_with: []
+    estimate_days: 1.5
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Multiple screens and navigation flows"
+    on_critical_path: false
+    acceptance_criteria:
+      - Job list screen with open jobs
+      - Job detail screen
+      - Job posting form
+      - Application form for taskers
+      - Applications list for clients
+      - Hiring confirmation dialog
+      - Job completion screen
+      - Review submission screen
+      - Tasker profile screen
+      - All screens connected to backend APIs
+      - Navigation between screens working
+    deliverables:
+      - All workflow screens
+      - Navigation configuration
+      - API integration services
+    notes: "Blocked by Q001"
+
+  - id: "T030"
+    title: "Write unit tests for frontend components"
+    area: "testing"
+    description: "Create unit tests for key frontend components and services for web and mobile clients"
+    requirement_refs: []
+    design_refs: []
+    depends_on: ["T025", "T026", "T029"]
+    blocked_by: []
+    parallelizable_with: []
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - Unit tests for key React components
+      - Unit tests for React Native components
+      - Tests for utility functions and hooks
+      - Tests for service layer (API calls)
+      - All tests passing
+    deliverables:
+      - Unit test suites for web client
+      - Unit test suites for mobile client
+    notes: ""
+
+  - id: "T031"
+    title: "Create i18n translation files (English and Mongolian)"
+    area: "docs"
+    description: "Generate English and Mongolian translation files using LLM for all user-facing strings"
+    requirement_refs: ["FR-8"]
+    design_refs: ["Web Client", "Mobile Client"]
+    depends_on: ["T018", "T027"]
+    blocked_by: []
+    parallelizable_with: []
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "medium"
+    risk_notes: "Translation quality depends on LLM output; requires review"
+    on_critical_path: false
+    acceptance_criteria:
+      - English translation file with all source strings
+      - Mongolian translation file generated via LLM
+      - All user-facing UI text extracted and translated
+      - Translation files properly formatted for i18next
+      - Language toggle switches between English and Mongolian correctly
+    deliverables:
+      - English translation file (en.json)
+      - Mongolian translation file (mn.json)
+      - Translation extraction documentation
+    notes: "Manual LLM translation approach per design; no API integration"
+
+  - id: "T032"
+    title: "Configure production deployment"
+    area: "infra"
+    description: "Set up production Docker Compose configuration, environment variables, and deployment scripts"
+    requirement_refs: []
+    design_refs: []
+    depends_on: ["T017", "T025", "T026", "T029"]
+    blocked_by: ["Q001"]
+    parallelizable_with: []
+    estimate_days: 0.5
+    complexity: "medium"
+    risk_level: "medium"
+    risk_notes: "Production environment requires security and performance considerations"
+    on_critical_path: false
+    acceptance_criteria:
+      - Production docker-compose.yml with optimized configuration
+      - Environment variable templates for production
+      - Database backup strategy configured
+      - SSL/TLS configuration (if needed)
+      - Deployment scripts for VPS
+      - Health check endpoints configured
+    deliverables:
+      - Production Docker Compose configuration
+      - Deployment scripts
+      - Backup configuration
+      - Production environment documentation
+    notes: "Blocked by Q001; database backup strategy can use cron job with pg_dump"
+
+  - id: "T033"
+    title: "Write project documentation"
+    area: "docs"
+    description: "Create comprehensive documentation for setup, deployment, API usage, and development"
+    requirement_refs: []
+    design_refs: []
+    depends_on: ["T032"]
+    blocked_by: []
+    parallelizable_with: []
+    estimate_days: 0.5
+    complexity: "low"
+    risk_level: "low"
+    risk_notes: ""
+    on_critical_path: false
+    acceptance_criteria:
+      - README with project overview and setup instructions
+      - API documentation (endpoints, request/response schemas)
+      - Deployment guide for production VPS
+      - Development guide for contributors
+      - Database schema documentation
+      - Troubleshooting guide
+    deliverables:
+      - README.md
+      - API documentation
+      - Deployment guide
+      - Development guide
+      - Database schema documentation
+    notes: ""
+
+work_streams:
+  - name: "Infrastructure & Data Layer"
+    tasks: ["T001", "T002", "T003", "T006", "T032"]
+    can_parallelize: false
+
+  - name: "Backend API Development"
+    tasks: ["T007", "T008", "T009", "T010", "T011", "T012", "T013", "T014", "T015", "T016", "T017"]
+    can_parallelize: false
+
+  - name: "Web Client Development"
+    tasks: ["T004", "T018", "T019", "T020", "T021", "T022", "T023", "T024", "T025", "T026", "T030"]
+    can_parallelize: true
+
+  - name: "Mobile Client Development"
+    tasks: ["T005", "T027", "T028", "T029", "T030"]
+    can_parallelize: true
+
+  - name: "Documentation & i18n"
+    tasks: ["T031", "T033"]
+    can_parallelize: false
+
+critical_path:
+  - task_id: "T001"
+    cumulative_days: 0.5
+  - task_id: "T002"
+    cumulative_days: 1.0
+  - task_id: "T003"
+    cumulative_days: 2.0
+  - task_id: "T007"
+    cumulative_days: 3.0
+  - task_id: "T008"
+    cumulative_days: 4.0
+  - task_id: "T009"
+    cumulative_days: 4.5
+  - task_id: "T010"
+    cumulative_days: 5.5
+  - task_id: "T011"
+    cumulative_days: 6.0
+  - task_id: "T012"
+    cumulative_days: 6.5
+  - task_id: "T013"
+    cumulative_days: 7.5
+  - task_id: "T014"
+    cumulative_days: 8.5
+  - task_id: "T015"
+    cumulative_days: 9.0
+  - task_id: "T017"
+    cumulative_days: 10.0
+  - task_id: "T019"
+    cumulative_days: 11.0
+  - task_id: "T020"
+    cumulative_days: 11.5
+  - task_id: "T023"
+    cumulative_days: 12.5
+  - task_id: "T024"
+    cumulative_days: 13.0
+  - task_id: "T025"
+    cumulative_days: 13.25
+
+blocked_tasks:
+  - task_id: "T007"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T009"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T010"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T011"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T012"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T013"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T014"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T015"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T016"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T017"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T019"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T020"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T023"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T024"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T025"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T028"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T029"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+  - task_id: "T032"
+    blocked_by: "Q001"
+    unblock_condition: "Firebase project ID and config provided"
+    mitigation: "Start with mock authentication for development; replace with Firebase when config available"
+
+open_questions:
+  - id: "Q001"
+    question: "What Firebase project ID and config should be used?"
+    source: "DESIGN_ARCHITECT.yaml"
+    impact: "Blocks all authentication and API tasks (T007-T017, T019-T020, T023-T025, T028-T029, T032)"
+    priority: "high"
+    proposed_resolution: "Create new Firebase project in Google Cloud Console, enable Facebook Auth and Phone Authentication. Provide project ID and admin config (service account key) to backend, and client config (apiKey, authDomain, etc.) to frontend."
+
+  - id: "Q002"
+    question: "Should database backups be automated via cron job or manual?"
+    source: "DESIGN_ARCHITECT.yaml"
+    impact: "T032 (production deployment)"
+    priority: "medium"
+    proposed_resolution: "Implement automated daily backup via cron job running pg_dump to backup volume. Provide rotation policy (e.g., keep 7 days of backups)."
+
+risks:
+  - task_id: "T007"
+    risk: "Firebase Auth SaaS dependency contradicts minimize SaaS constraint"
+    probability: "high"
+    impact: "low"
+    mitigation: "Accepted trade-off documented in design. OAuth2 + OTP complexity justifies using managed service."
+
+  - task_id: "T014"
+    risk: "Credit transfer logic must be atomic and correct"
+    probability: "medium"
+    impact: "high"
+    mitigation: "Use database transactions to ensure atomicity. Thoroughly test with integration tests covering edge cases (insufficient credits, concurrent transfers)."
+
+  - task_id: "T031"
+    risk: "Manual LLM translation quality for Mongolian may have issues"
+    probability: "medium"
+    impact: "medium"
+    mitigation: "Review translations with native Mongolian speakers before launch. Allow feedback-driven corrections in future iterations."
+
+  - task_id: "T028"
+    risk: "React Native Firebase integration complexity"
+    probability: "medium"
+    impact: "medium"
+    mitigation: "Follow official React Native Firebase documentation closely. Test authentication flow early to identify platform-specific issues."
+
+requirement_coverage:
+  - requirement_id: "FR-1"
+    covered_by_tasks: ["T007", "T008", "T009", "T010", "T019", "T028"]
+    status: "covered"
+
+  - requirement_id: "FR-2"
+    covered_by_tasks: ["T011", "T020", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-3"
+    covered_by_tasks: ["T011", "T012", "T021", "T022", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-4"
+    covered_by_tasks: ["T013", "T023", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-5"
+    covered_by_tasks: ["T014", "T016", "T024", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-6"
+    covered_by_tasks: ["T015", "T025", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-7"
+    covered_by_tasks: ["T010", "T026", "T029"]
+    status: "covered"
+
+  - requirement_id: "FR-8"
+    covered_by_tasks: ["T018", "T027", "T031"]
+    status: "covered"

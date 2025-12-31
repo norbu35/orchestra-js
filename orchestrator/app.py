@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Minimal FastAPI control plane for the Python orchestrator."""
+import asyncio
+import json
+import logging
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Iterator
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from config import load_config  # noqa: E402
+from opencode_client import OpencodeClient  # noqa: E402
+from scheduler import Scheduler  # noqa: E402
+from state_machine import StateMachine  # noqa: E402
+from store import Store  # noqa: E402
+
+config = load_config()
+PLAN_PATH = str(config.plan_path)
+OPENCODE_BASE_URL = config.opencode_base_url
+MAX_CONCURRENCY = config.max_concurrency
+OPENCODE_TIMEOUT = config.opencode_timeout
+DB_PATH = str(config.state_db)
+LOG_DIR = str(config.log_dir)
+
+api_log_dir = Path(LOG_DIR)
+api_log_dir.mkdir(parents=True, exist_ok=True)
+api_log_path = api_log_dir / "orchestrator_api.log"
+logger = logging.getLogger("orchestrator.api")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    handler = logging.FileHandler(api_log_path, encoding="utf-8")
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
+    logger.propagate = False
+
+app = FastAPI()
+store = Store(DB_PATH, LOG_DIR)
+state_machine = StateMachine(config.artifacts_dir)
+opencode_client = OpencodeClient(
+    base_url=OPENCODE_BASE_URL,
+    directory=str(config.opencode_directory),
+    model_provider=config.opencode_model_provider,
+    model_id=config.opencode_model_id,
+    wait_seconds=config.opencode_wait_seconds,
+    timeout=OPENCODE_TIMEOUT,
+)
+scheduler = Scheduler(
+    store,
+    PLAN_PATH,
+    opencode_client,
+    state_machine,
+    MAX_CONCURRENCY,
+    config.max_phase_attempts,
+    config.artifacts_dir,
+    config.workspace_dir,
+    config.tests_manifest_path,
+    config.plan_repair_max_attempts,
+)
+
+
+class RunRequest(BaseModel):
+    max_concurrency: int | None = None
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    store.init_db()
+    logger.info("orchestrator startup plan_path=%s db=%s log_dir=%s", PLAN_PATH, DB_PATH, LOG_DIR)
+
+
+@app.middleware("http")
+async def log_requests(request, call_next):  # type: ignore[no-untyped-def]
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        logger.info(
+            "%s %s %s %.1fms",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
+    except Exception:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        logger.exception(
+            "Unhandled error %s %s %.1fms",
+            request.method,
+            request.url.path,
+            elapsed_ms,
+        )
+        raise
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/api/plan/load")
+def load_plan() -> dict:
+    try:
+        scheduler.load_plan_into_store()
+    except FileNotFoundError as exc:
+        raise HTTPException(404, f"plan file not found: {exc.filename}") from exc
+    except Exception as exc:
+        raise HTTPException(400, f"failed to load plan: {exc}") from exc
+    return {"status": "loaded"}
+
+
+@app.post("/api/run")
+async def run(req: RunRequest | None = None) -> dict:
+    if req and req.max_concurrency:
+        scheduler.max_concurrency = req.max_concurrency
+    if scheduler.running:
+        raise HTTPException(409, "scheduler already running")
+    asyncio.create_task(scheduler.run_loop())
+    return {"status": "started"}
+
+
+@app.post("/api/stop")
+def stop() -> dict:
+    scheduler.stop()
+    store.mark_in_progress_blocked()
+    store.add_log("warn", "stop requested; in-progress tasks marked blocked")
+    return {"status": "stopping"}
+
+@app.post("/api/pause")
+def pause() -> dict:
+    if not scheduler.running:
+        raise HTTPException(409, "scheduler not running")
+    scheduler.pause()
+    store.add_log("info", "scheduler paused")
+    return {"status": "paused"}
+
+@app.post("/api/resume")
+def resume() -> dict:
+    if not scheduler.running:
+        raise HTTPException(409, "scheduler not running")
+    scheduler.resume()
+    store.add_log("info", "scheduler resumed")
+    return {"status": "running"}
+
+@app.post("/api/reset")
+def reset() -> dict:
+    store.reset()
+    return {"status": "reset"}
+
+@app.post("/api/logs/clear")
+def clear_logs() -> dict:
+    store.clear_logs()
+    return {"status": "cleared"}
+
+
+@app.get("/api/tasks")
+def list_tasks() -> list[dict]:
+    return store.list_tasks()
+
+@app.get("/api/logs")
+def list_logs() -> list[dict]:
+    return store.list_logs()
+
+@app.get("/api/agent-logs")
+def list_agent_logs(limit: int = Query(200, ge=1, le=2000)) -> list[dict]:
+    return store.list_agent_logs(limit=limit)
+
+@app.get("/api/opencode/events")
+def opencode_events() -> StreamingResponse:
+    def stream() -> Iterator[bytes]:
+        backoff = 1.0
+        while True:
+            req = urllib.request.Request(
+                f"{OPENCODE_BASE_URL.rstrip('/')}/global/event",
+                headers={"Accept": "text/event-stream"},
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    backoff = 1.0
+                    event_name: str | None = None
+                    data_lines: list[str] = []
+
+                    for raw_line in resp:
+                        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                        if line == "":
+                            if not data_lines and not event_name:
+                                continue
+                            data = "\n".join(data_lines)
+                            payload: dict[str, object]
+                            try:
+                                parsed = json.loads(data)
+                            except json.JSONDecodeError:
+                                parsed = None
+                            if isinstance(parsed, dict):
+                                directory = parsed.get("directory")
+                                inner = parsed.get("payload") if isinstance(parsed.get("payload"), dict) else None
+                                if inner and isinstance(inner.get("type"), str):
+                                    payload = {
+                                        "type": inner.get("type"),
+                                        "properties": inner.get("properties"),
+                                        "directory": directory,
+                                        "payload": inner,
+                                    }
+                                else:
+                                    if "type" not in parsed and event_name:
+                                        parsed["type"] = event_name
+                                    elif "type" not in parsed:
+                                        parsed["type"] = "message"
+                                    if directory is not None and "directory" not in parsed:
+                                        parsed["directory"] = directory
+                                    payload = parsed
+                            else:
+                                payload = {
+                                    "type": event_name or "message",
+                                    "properties": {"data": data},
+                                }
+                            text = json.dumps(payload, ensure_ascii=True)
+                            yield f"event: message\ndata: {text}\n\n".encode("utf-8")
+                            event_name = None
+                            data_lines = []
+                            continue
+
+                        if line.startswith(":"):
+                            continue
+                        if line.startswith("id:") or line.startswith("retry:"):
+                            continue
+                        if line.startswith("event:"):
+                            event_name = line[6:].strip()
+                            continue
+                        if line.startswith("data:"):
+                            data_lines.append(line[5:].lstrip())
+                            continue
+
+                    if data_lines or event_name:
+                        data = "\n".join(data_lines)
+                        payload: dict[str, object]
+                        try:
+                            parsed = json.loads(data)
+                        except json.JSONDecodeError:
+                            parsed = None
+                        if isinstance(parsed, dict):
+                            directory = parsed.get("directory")
+                            inner = parsed.get("payload") if isinstance(parsed.get("payload"), dict) else None
+                            if inner and isinstance(inner.get("type"), str):
+                                payload = {
+                                    "type": inner.get("type"),
+                                    "properties": inner.get("properties"),
+                                    "directory": directory,
+                                    "payload": inner,
+                                }
+                            else:
+                                if "type" not in parsed and event_name:
+                                    parsed["type"] = event_name
+                                elif "type" not in parsed:
+                                    parsed["type"] = "message"
+                                if directory is not None and "directory" not in parsed:
+                                    parsed["directory"] = directory
+                                payload = parsed
+                        else:
+                            payload = {
+                                "type": event_name or "message",
+                                "properties": {"data": data},
+                            }
+                        text = json.dumps(payload, ensure_ascii=True)
+                        yield f"event: message\ndata: {text}\n\n".encode("utf-8")
+            except Exception as exc:
+                logger.exception("opencode event stream error")
+                payload = {
+                    "type": "opencode.error",
+                    "properties": {"message": str(exc)},
+                }
+                text = json.dumps(payload, ensure_ascii=True)
+                yield f"event: message\ndata: {text}\n\n".encode("utf-8")
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 10.0)
+                continue
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.get("/api/tasks/{task_id}")
+def get_task(task_id: str) -> dict:
+    task = store.get_task(task_id)
+    if not task:
+        raise HTTPException(404, "task not found")
+    return task

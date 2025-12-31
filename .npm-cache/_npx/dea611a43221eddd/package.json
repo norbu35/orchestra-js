@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "react-native": "^0.83.1"
+  },
+  "_npx": {
+    "packages": [
+      "react-native@latest"
+    ]
+  }
+}

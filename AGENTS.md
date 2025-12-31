@@ -1,0 +1,101 @@
+## Orchestra Project Handoff
+
+This repo is a multi-agent orchestration pipeline for software engineering. It includes:
+- OpenCode agents (Oracle, Architect, Strategist, Artisan, Surveyor, etc.)
+- A Python orchestrator that drives agents via the OpenCode Python SDK
+- A React control panel
+
+### Key Files / Paths
+- `SPEC_ORACLE.yaml`: PRD artifact produced by Oracle.
+- `DESIGN_ARCHITECT.yaml`: Design spec produced by Architect.
+- `PLAN_STRATEGIST.yaml`: Task plan produced by Strategist.
+- OpenCode agent prompts live outside this repo: `~/.config/opencode/agent/*.md`
+- OpenCode config: `~/.config/opencode/opencode.jsonc`
+- Global standards: `~/.config/opencode/AGENTS.md`
+
+### Agents (Definitions live in `~/.config/opencode/agent/`)
+Brief roles:
+- Oracle: PRD interviewer → outputs `SPEC_ORACLE.yaml`.
+- Architect: design spec author with gated decisions → outputs `DESIGN_ARCHITECT.yaml`.
+- Strategist: task planner → outputs `PLAN_STRATEGIST.yaml`.
+- Artisan: implementer for assigned tasks.
+- Surveyor: research subagent for PRD inputs.
+- Inquisitor: code reviewer/QA (prompt may be empty).
+- Surgeon: fixer for review findings (prompt may be empty).
+- Saboteur: tester/adversarial QA (prompt may be empty).
+
+### Orchestrator Stack
+Location: `~/Workspace/learning/agents/orchestra/`
+Structure:
+- `orchestrator/` (FastAPI + SQLite)
+  - `app.py`: API endpoints:
+    - `POST /api/plan/load` loads `PLAN_STRATEGIST.yaml` into SQLite
+    - `POST /api/run` starts scheduler (async)
+    - `POST /api/stop` stops scheduler
+    - `GET /api/tasks` returns task list
+    - `GET /api/logs` returns logs
+  - `scheduler.py`: bounded concurrency scheduler with phase state machine.
+  - `state_machine.py`: deterministic phase transitions driven by artifact YAMLs.
+  - `artifacts.py`: artifact parsing/validation helpers.
+  - `opencode_client.py`: OpenCode SDK client wrapper.
+  - `prompts.py`: agent-specific prompt builder.
+  - `store.py`: SQLite state + file logging to `logs/orchestrator.log`.
+  - `requirements.txt`
+  - `start.sh` / `stop.sh`
+- `web/` (React + Vite)
+  - Control panel with task list + logs
+  - Polls `/api/tasks` and `/api/logs` every 2s
+
+### Run Commands
+Orchestrator:
+```
+cd orchestrator
+./start.sh
+```
+Web UI:
+```
+cd web
+npm install
+npm run dev
+```
+Control panel: http://127.0.0.1:5173
+
+### Known Behaviors / Constraints
+- Orchestrator uses `/api/*` endpoints (FastAPI updated).
+- SQLite state file: `orchestrator/state.db` (delete to reset).
+- Logs written to `logs/orchestrator.log`.
+- Start button: calls `/api/plan/load` then `/api/run`.
+- If tasks aren't running, verify OpenCode at `127.0.0.1:4096`.
+- Orchestrator runs a deterministic per-task loop: implement → review → patch → QA, using artifact files for state transitions.
+
+### Design/Planning Guardrails
+Oracle:
+- No implementation decisions unless user explicitly states constraints.
+- Must rephrase user input, avoid copying verbatim.
+- Must write YAML only; confirmation checklist inside YAML.
+
+Architect:
+- Interview-style decisions (strict/guided/delegated).
+- Must ask for missing vital design decisions before output.
+- Must confirm inferred choices with user.
+
+Strategist:
+- No tool/library choices unless explicitly in design.
+- No screen-by-screen tasks.
+- Target 20–35 tasks.
+
+### Ports
+- OpenCode: 4096
+- Orchestrator: 8000
+- Web UI: 5173
+
+### New Env Vars
+- `WORKSPACE_DIR`: base directory for artifacts (default repo root)
+- `ARTIFACTS_DIR`: artifact output directory (default `$WORKSPACE_DIR/artifacts`)
+- `MAX_PHASE_ATTEMPTS`: max retries per phase (default 3)
+- `OPENCODE_DIRECTORY`: workspace directory for OpenCode sessions (default `$WORKSPACE_DIR`)
+- `OPENCODE_WAIT_SECONDS`: polling window for agent completion (default 120)
+- `OPENCODE_TIMEOUT`: request timeout for OpenCode SDK (default 600)
+
+### Pending / Optional
+- Add stop.sh at repo root (exists for orchestrator + general stop.sh in root).

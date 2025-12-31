@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Iterable
+
+import yaml
+
+from plan_io import parse_plan_text
+from plan_validation import PlanValidationError
+
+
+def extract_latest_message_text(result_text: str | None) -> str | None:
+    if not result_text:
+        return None
+    try:
+        payload = json.loads(result_text)
+    except Exception:
+        return result_text
+    latest = payload.get("latest_message")
+    if isinstance(latest, dict):
+        text = latest.get("text")
+        if isinstance(text, str) and text.strip():
+            return text
+    return None
+
+
+def extract_yaml_from_text(text: str) -> str | None:
+    fence = "```"
+    if fence in text:
+        parts = text.split(fence)
+        for i in range(len(parts) - 1):
+            block = parts[i + 1]
+            if block.lstrip().startswith("yaml"):
+                block = block.lstrip()[4:]
+            block_text = block.strip()
+            if block_text:
+                return block_text
+    return text.strip() if text.strip() else None
+
+
+def merge_repaired_tasks(
+    plan: dict[str, Any],
+    repaired_payload: dict[str, Any],
+    expected_ids: list[str],
+) -> dict[str, Any]:
+    updated = dict(plan)
+    tasks = plan.get("tasks")
+    if not isinstance(tasks, list):
+        return plan
+    repaired_tasks = repaired_payload.get("tasks") if isinstance(repaired_payload, dict) else None
+    if not isinstance(repaired_tasks, list):
+        return plan
+    repaired_map = {
+        str(task.get("id")): task for task in repaired_tasks if isinstance(task, dict) and task.get("id")
+    }
+    if expected_ids:
+        repaired_map = {task_id: task for task_id, task in repaired_map.items() if task_id in expected_ids}
+    merged = []
+    allowed_keys = {"id", "acceptance_criteria", "tests_required", "test_names", "test_notes"}
+    for task in tasks:
+        if not isinstance(task, dict):
+            merged.append(task)
+            continue
+        task_id = str(task.get("id"))
+        if task_id in repaired_map:
+            replacement = dict(task)
+            repaired_task = repaired_map[task_id]
+            for key in allowed_keys:
+                if key == "id":
+                    continue
+                if key in repaired_task:
+                    replacement[key] = repaired_task[key]
+            merged.append(replacement)
+        else:
+            merged.append(task)
+    updated["tasks"] = merged
+    return updated
+
+
+def build_plan_repair_prompt(
+    plan: dict[str, Any],
+    invalid_ids: list[str],
+    errors: Iterable[PlanValidationError],
+    manifest: dict[str, Any] | None,
+    plan_path: Path,
+    attempt: int,
+    max_attempts: int,
+) -> str:
+    error_lines = [
+        f"- {err.task_id or '<unknown>'}: {err.field} {err.message}".strip()
+        for err in errors
+    ]
+    manifest_text = yaml.safe_dump(manifest, sort_keys=False) if manifest else "(missing)"
+    tasks = plan.get("tasks")
+    if isinstance(tasks, list) and invalid_ids:
+        invalid_tasks = [
+            task for task in tasks if isinstance(task, dict) and task.get("id") in invalid_ids
+        ]
+    else:
+        invalid_tasks = []
+    invalid_tasks_text = yaml.safe_dump({"tasks": invalid_tasks}, sort_keys=False).strip()
+    return "\n".join(
+        [
+            "You are STRATEGIST. Repair only the invalid tasks so the plan passes validation.",
+            "Requirements:",
+            "- Output YAML with a single top-level key: tasks.",
+            "- Include only the tasks that need changes (by id).",
+            "- Do not change task IDs, dependencies, estimates, or scope.",
+            "- Only fix acceptance_criteria structure and test metadata (tests_required/test_names) as needed.",
+            "- Each acceptance_criteria item must be an object with:",
+            "  - criterion: string",
+            "  - verify: { type: command|outcome, value: <string>, expect: <string optional> }",
+            "- If verify.type is command, use only commands from the tests manifest.",
+            "- Ensure tests_required is a list (may be empty) and test_names is a list; if tests_required is non-empty, test_names must not be empty.",
+            "",
+            f"Attempt {attempt} of {max_attempts}",
+            f"Plan path: {plan_path}",
+            "",
+            "Validation errors:",
+            *error_lines,
+            "",
+            "Tests manifest:",
+            manifest_text,
+            "",
+            "Invalid tasks excerpt:",
+            "```yaml",
+            invalid_tasks_text,
+            "```",
+        ]
+    )
+
+
+def parse_repaired_payload(text: str) -> dict[str, Any] | None:
+    return parse_plan_text(text)

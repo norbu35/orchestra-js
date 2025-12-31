@@ -1,0 +1,40 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
+
+- `app.py` exposes API endpoints and wires together the scheduler and storage.
+- `scheduler.py`, `state_machine.py`, and `artifacts.py` implement phase transitions and artifact parsing.
+- `opencode_client.py` and `prompts.py` integrate with the OpenCode SDK and agent prompts.
+- `store.py` persists task state in SQLite and writes logs.
+- `config.py` centralizes environment-driven paths and settings.
+- `start.sh` / `stop.sh` manage local run lifecycle.
+- Runtime data: `state.db` and `logs/` are created/updated locally.
+
+## Build, Test, and Development Commands
+- `PROJECT_ROOT=/path/to/project ./start.sh`  
+  Creates `.venv`, installs `requirements.txt`, and starts Uvicorn on port 8000.
+- `RELOAD=1 PROJECT_ROOT=… ./start.sh`  
+  Enables auto-reload for local development.
+- `./stop.sh`  
+  Stops the orchestrator by killing the process bound to port 8000.
+
+## Configuration & Runtime Notes
+- `start.sh` sources a parent `.env` file if present.
+- Required: `PROJECT_ROOT` (workspace containing `PLAN_STRATEGIST.yaml`).
+- Common overrides: `WORKSPACE_DIR`, `ARTIFACTS_DIR`, `PLAN_PATH`, `OPENCODE_BASE_URL`, `MAX_CONCURRENCY`, `STATE_DB`, `LOG_DIR`.
+- OpenCode is expected at `http://127.0.0.1:4096`.
+
+## Coding Style & Naming Conventions
+- Python, 4-space indentation; keep imports grouped and ordered.
+- Naming: `snake_case` for files/functions, `CapWords` for classes, `UPPER_SNAKE` for constants.
+- Prefer explicit types on public functions and data models (see `app.py`).
+
+## Testing Guidelines
+- No automated tests currently live in this repo.
+- If adding tests, prefer `pytest` under `tests/` with `test_*.py`, and document the run command here.
+
+## Commit & Pull Request Guidelines
+- Git history is empty, so no established commit style yet.
+- Use concise, imperative commit subjects (e.g., “Add scheduler backoff”) and describe behavior changes in the body or PR.
+- PRs should include: purpose, relevant config/env changes, and any new endpoints or logs to verify.

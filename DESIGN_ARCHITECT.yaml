@@ -1,0 +1,596 @@
+protocol_version: 1
+artifact:
+  id: "DESIGN_ARCHITECT"
+  filename: "DESIGN_ARCHITECT.yaml"
+  owner_agent: "Architect"
+  status: "approved"
+  last_updated_utc: "2025-12-30T00:00:00Z"
+
+inputs:
+  source_spec: "SPEC_ORACLE.yaml"
+  assumptions:
+    - "Firebase Auth token verification via Firebase Admin SDK"
+    - "All user-facing strings will be manually translated via LLM and stored in a single i18n message file"
+    - "No machine translation API integration in v1"
+    - "Single VPS instance with Docker Compose for all services"
+    - "Database backups handled via Docker volume snapshots"
+
+architecture:
+  overview: "Monolithic REST API backend with self-hosted PostgreSQL and Firebase Authentication for identity. Three client interfaces: React web app, React Native mobile app, all consuming the same backend API. All services containerized with Docker Compose for deployment on a single DigitalOcean VPS (Singapore region)."
+
+  components:
+    - name: "Backend API"
+      responsibility: "REST API serving all business logic for clients, taskers, jobs, applications, transactions, and reviews"
+      dependencies: ["PostgreSQL", "Firebase Auth"]
+      tech: "Express + TypeScript"
+      note: "Single codebase handling all HTTP requests"
+
+    - name: "PostgreSQL"
+      responsibility: "Persist all application data: users, jobs, applications, transactions, reviews"
+      dependencies: []
+      tech: "PostgreSQL (Docker container)"
+      note: "Single database instance, persistent volume"
+
+    - name: "Firebase Auth"
+      responsibility: "Handle user authentication via Facebook OAuth and Phone OTP, issue and verify JWT tokens"
+      dependencies: []
+      tech: "Firebase Authentication (SaaS)"
+      note: "External service, verified via Firebase Admin SDK from backend"
+
+    - name: "Web Client"
+      responsibility: "React web app for clients and taskers to access marketplace features"
+      dependencies: ["Backend API", "Firebase Auth"]
+      tech: "React + i18next"
+      note: "Single-page application, same UI for client and tasker roles"
+
+    - name: "Mobile Client"
+      responsibility: "React Native mobile app for clients and taskers"
+      dependencies: ["Backend API", "Firebase Auth"]
+      tech: "React Native + i18next"
+      note: "Same feature set as web client, mobile UI"
+
+  data_flow:
+    - workflow: "User registration and login"
+      steps:
+        - "User selects Facebook or Phone OTP in Web/Mobile Client"
+        - "Client → Firebase Auth (authentication) → Firebase returns ID token"
+        - "Client → Backend API POST /auth/verify-token (with Firebase token)"
+        - "Backend → Firebase Admin SDK (verify token)"
+        - "Backend → PostgreSQL (check if user exists by Firebase UID)"
+        - "If user not exists: Create User record (role selected by user, credits=200000 MNT for clients)"
+        - "Backend → Client (return user profile)"
+
+    - workflow: "Client posts job"
+      steps:
+        - "Client → Backend API POST /jobs (authenticated with Firebase token)"
+        - "Backend validates request (client role, required fields)"
+        - "Backend → PostgreSQL (insert Job record with client_id)"
+        - "Backend → Client (return created Job)"
+
+    - workflow: "Tasker browses jobs"
+      steps:
+        - "Tasker → Backend API GET /jobs (authenticated)"
+        - "Backend validates (tasker role)"
+        - "Backend → PostgreSQL (query Jobs with status='open')"
+        - "Backend → Client (return jobs list)"
+
+    - workflow: "Tasker applies for job"
+      steps:
+        - "Tasker → Backend API POST /jobs/:id/applications (authenticated)"
+        - "Backend validates (tasker role, job is open, not already applied)"
+        - "Backend → PostgreSQL (insert Application record with proposed_rate)"
+        - "Backend → Client (return created Application)"
+
+    - workflow: "Client reviews applications and hires tasker"
+      steps:
+        - "Client → Backend API GET /jobs/:id/applications (authenticated)"
+        - "Backend → PostgreSQL (query Applications by job_id with tasker profile data)"
+        - "Backend → Client (return applications with tasker history)"
+        - "Client → Backend API POST /jobs/:id/hire (with application_id)"
+        - "Backend validates (client is job owner, job is open)"
+        - "Backend → PostgreSQL (update Job status='hired', update Application status='accepted', update other Applications status='rejected')"
+        - "Backend → Client (return updated Job)"
+
+    - workflow: "Job completion and credit transfer"
+      steps:
+        - "Client → Backend API POST /jobs/:id/complete (authenticated)"
+        - "Backend validates (client is job owner, job is hired)"
+        - "Backend → PostgreSQL (retrieve job and accepted application)"
+        - "Backend calculates credit transfer (tasker's proposed_rate)"
+        - "Backend → PostgreSQL (create Transaction record, update User.credits for client and tasker, update Job status='completed')"
+        - "Backend → Client (return updated Job and balances)"
+
+    - workflow: "Client reviews tasker"
+      steps:
+        - "Client → Backend API POST /reviews (authenticated, with job_id, tasker_id, rating, comment)"
+        - "Backend validates (client is job owner, job is completed, not already reviewed)"
+        - "Backend → PostgreSQL (insert Review record)"
+        - "Backend → Client (return created Review)"
+
+    - workflow: "View tasker profile"
+      steps:
+        - "Any user → Backend API GET /users/:id/profile (authenticated)"
+        - "Backend → PostgreSQL (query User, count completed Jobs, fetch Reviews)"
+        - "Backend → Client (return tasker profile with history and reviews)"
+
+  deployment:
+    environment: "Single VPS (DigitalOcean, Singapore region)"
+    hosting: "Docker Compose on DigitalOcean VPS (4GB RAM, 2 CPU, ~$20/month)"
+    scaling_notes: "Single instance sufficient for 1-5K users. Horizontal scaling would require Kubernetes or separate database instance, deferred beyond v1."
+
+apis:
+  - name: "Auth API"
+    purpose: "Verify Firebase tokens and sync/create user records"
+    endpoints:
+      - method: "POST"
+        path: "/auth/verify-token"
+        auth: "Firebase ID token in Authorization header"
+        description: "Verify Firebase token and return user profile"
+        request_schema: "{ token: string }"
+        response_schema: "{ user: User }"
+
+  - name: "Jobs API"
+    purpose: "Job posting, browsing, hiring, and completion"
+    endpoints:
+      - method: "POST"
+        path: "/jobs"
+        auth: "Firebase token (client role)"
+        description: "Create a new job listing"
+        request_schema: "{ title: string, description: string, budget: number }"
+        response_schema: "{ job: Job }"
+      - method: "GET"
+        path: "/jobs"
+        auth: "Firebase token (any role)"
+        description: "List open jobs"
+        request_schema: "{}"
+        response_schema: "{ jobs: Job[] }"
+      - method: "GET"
+        path: "/jobs/:id"
+        auth: "Firebase token"
+        description: "Get job details"
+        request_schema: "{}"
+        response_schema: "{ job: Job }"
+      - method: "GET"
+        path: "/jobs/:id/applications"
+        auth: "Firebase token (client role, job owner only)"
+        description: "List applications for a job"
+        request_schema: "{}"
+        response_schema: "{ applications: Application[] }"
+      - method: "POST"
+        path: "/jobs/:id/hire"
+        auth: "Firebase token (client role, job owner only)"
+        description: "Hire a tasker by accepting their application"
+        request_schema: "{ application_id: string }"
+        response_schema: "{ job: Job }"
+      - method: "POST"
+        path: "/jobs/:id/complete"
+        auth: "Firebase token (client role, job owner only)"
+        description: "Mark job as complete and transfer credits"
+        request_schema: "{}"
+        response_schema: "{ job: Job, transaction: Transaction }"
+
+  - name: "Applications API"
+    purpose: "Tasker applications for jobs"
+    endpoints:
+      - method: "POST"
+        path: "/jobs/:id/applications"
+        auth: "Firebase token (tasker role)"
+        description: "Submit application for a job"
+        request_schema: "{ proposed_rate: number }"
+        response_schema: "{ application: Application }"
+
+  - name: "Users API"
+    purpose: "User profiles and tasker history"
+    endpoints:
+      - method: "GET"
+        path: "/users/me"
+        auth: "Firebase token"
+        description: "Get current user profile"
+        request_schema: "{}"
+        response_schema: "{ user: User }"
+      - method: "GET"
+        path: "/users/:id/profile"
+        auth: "Firebase token"
+        description: "Get tasker profile with completion history and reviews"
+        request_schema: "{}"
+        response_schema: "{ profile: { user: User, completed_jobs_count: number, reviews: Review[] } }"
+
+  - name: "Reviews API"
+    purpose: "Client reviews of taskers"
+    endpoints:
+      - method: "POST"
+        path: "/reviews"
+        auth: "Firebase token (client role)"
+        description: "Submit review for a tasker"
+        request_schema: "{ job_id: string, tasker_id: string, rating: number, comment: string }"
+        response_schema: "{ review: Review }"
+
+  - name: "Transactions API"
+    purpose: "Query transaction history for data extraction"
+    endpoints:
+      - method: "GET"
+        path: "/transactions"
+        auth: "Firebase token (admin only - optional for v1)"
+        description: "List all transactions for pricing data extraction"
+        request_schema: "{}"
+        response_schema: "{ transactions: Transaction[] }"
+
+data_model:
+  entities:
+    - name: "User"
+      fields:
+        - name: "id"
+          type: "UUID"
+          constraints: "PRIMARY KEY"
+        - name: "firebase_uid"
+          type: "VARCHAR(255)"
+          constraints: "UNIQUE, NOT NULL"
+        - name: "role"
+          type: "ENUM('client', 'tasker')"
+          constraints: "NOT NULL"
+        - name: "email"
+          type: "VARCHAR(255)"
+          constraints: "NOT NULL"
+        - name: "password_hash"
+          type: "VARCHAR(255)"
+          constraints: "NULL (auth handled by Firebase)"
+        - name: "credits"
+          type: "DECIMAL(12, 2)"
+          constraints: "DEFAULT 0, CHECK (credits >= 0)"
+        - name: "preferred_language"
+          type: "ENUM('en', 'mn')"
+          constraints: "DEFAULT 'en'"
+        - name: "created_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+        - name: "updated_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+      relationships:
+        - "User (client) → Job (one-to-many)"
+        - "User (tasker) → Application (one-to-many)"
+        - "User (client) → Transaction (one-to-many as from_client_id)"
+        - "User (tasker) → Transaction (one-to-many as to_tasker_id)"
+        - "User (tasker) → Review (one-to-many as tasker_id)"
+        - "User (client) → Review (one-to-many as client_id)"
+      indexes:
+        - "idx_user_firebase_uid ON User(firebase_uid)"
+        - "idx_user_email ON User(email)"
+        - "idx_user_role ON User(role)"
+
+    - name: "Job"
+      fields:
+        - name: "id"
+          type: "UUID"
+          constraints: "PRIMARY KEY"
+        - name: "client_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "title"
+          type: "VARCHAR(255)"
+          constraints: "NOT NULL"
+        - name: "description"
+          type: "TEXT"
+          constraints: "NOT NULL"
+        - name: "budget"
+          type: "DECIMAL(12, 2)"
+          constraints: "NOT NULL, CHECK (budget > 0)"
+        - name: "status"
+          type: "ENUM('open', 'hired', 'completed')"
+          constraints: "NOT NULL, DEFAULT 'open'"
+        - name: "created_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+        - name: "updated_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+      relationships:
+        - "Job → Application (one-to-many)"
+        - "Job → Transaction (one-to-one via hired application)"
+        - "Job → Review (one-to-one via completion)"
+      indexes:
+        - "idx_job_client_id ON Job(client_id)"
+        - "idx_job_status ON Job(status)"
+        - "idx_job_created_at ON Job(created_at DESC)"
+
+    - name: "Application"
+      fields:
+        - name: "id"
+          type: "UUID"
+          constraints: "PRIMARY KEY"
+        - name: "job_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES Job(id) ON DELETE CASCADE"
+        - name: "tasker_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "proposed_rate"
+          type: "DECIMAL(12, 2)"
+          constraints: "NOT NULL, CHECK (proposed_rate > 0)"
+        - name: "status"
+          type: "ENUM('pending', 'accepted', 'rejected')"
+          constraints: "NOT NULL, DEFAULT 'pending'"
+        - name: "created_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+      relationships:
+        - "Application → Job (many-to-one)"
+        - "Application → User as tasker (many-to-one)"
+      indexes:
+        - "idx_application_job_id ON Application(job_id)"
+        - "idx_application_tasker_id ON Application(tasker_id)"
+        - "idx_application_status ON Application(status)"
+        - "idx_unique_job_tasker ON Application(job_id, tasker_id) (prevent duplicate applications)"
+
+    - name: "Transaction"
+      fields:
+        - name: "id"
+          type: "UUID"
+          constraints: "PRIMARY KEY"
+        - name: "from_client_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "to_tasker_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "job_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES Job(id) ON DELETE CASCADE"
+        - name: "amount"
+          type: "DECIMAL(12, 2)"
+          constraints: "NOT NULL, CHECK (amount > 0)"
+        - name: "logged_rate"
+          type: "DECIMAL(12, 2)"
+          constraints: "NOT NULL (for data extraction)"
+        - name: "created_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+      relationships:
+        - "Transaction → User (many-to-one as from_client_id)"
+        - "Transaction → User (many-to-one as to_tasker_id)"
+        - "Transaction → Job (many-to-one)"
+      indexes:
+        - "idx_transaction_from_client_id ON Transaction(from_client_id)"
+        - "idx_transaction_to_tasker_id ON Transaction(to_tasker_id)"
+        - "idx_transaction_job_id ON Transaction(job_id)"
+
+    - name: "Review"
+      fields:
+        - name: "id"
+          type: "UUID"
+          constraints: "PRIMARY KEY"
+        - name: "client_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "tasker_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES User(id) ON DELETE CASCADE"
+        - name: "job_id"
+          type: "UUID"
+          constraints: "NOT NULL, REFERENCES Job(id) ON DELETE CASCADE"
+        - name: "rating"
+          type: "INTEGER"
+          constraints: "NOT NULL, CHECK (rating >= 1 AND rating <= 5)"
+        - name: "comment"
+          type: "TEXT"
+          constraints: "NULL"
+        - name: "created_at"
+          type: "TIMESTAMPTZ"
+          constraints: "DEFAULT NOW()"
+      relationships:
+        - "Review → User as client (many-to-one)"
+        - "Review → User as tasker (many-to-one)"
+        - "Review → Job (many-to-one)"
+      indexes:
+        - "idx_review_tasker_id ON Review(tasker_id)"
+        - "idx_review_client_id ON Review(client_id)"
+        - "idx_review_job_id ON Review(job_id)"
+        - "idx_unique_job_review ON Review(job_id) (prevent multiple reviews per job)"
+
+security:
+  auth: "Firebase Authentication (Facebook OAuth + Phone OTP). Firebase ID tokens passed in Authorization header. Backend verifies tokens using Firebase Admin SDK."
+  authorization: "Role-based access control (RBAC). Clients can only post jobs, view their own jobs, hire taskers, mark complete, and leave reviews. Taskers can only browse jobs and submit applications. Users can view tasker profiles."
+  data_protection:
+    - "Password field deprecated in schema (auth handled by Firebase)"
+    - "Email and profile data is public (low sensitivity per PRD)"
+    - "Credit balance is user-specific but not sensitive financial data (fake currency)"
+  compliance: "TBD (no specific compliance requirements for v1)"
+
+nonfunctional_targets:
+  performance:
+    - metric: "API response time"
+      target: "< 300ms for most endpoints, < 1s for complex queries (profiles with reviews)"
+    - metric: "Database query time"
+      target: "< 100ms for indexed queries"
+  reliability:
+    - metric: "Data persistence"
+      target: "All data persisted in PostgreSQL with Docker volume backup (daily snapshots recommended)"
+    - metric: "Uptime"
+      target: "Best effort (no SLA for v1)"
+  scalability:
+    - "Single VPS instance supports 1-5K users"
+    - "Docker Compose allows easy horizontal scaling of API containers in future"
+    - "Database can be migrated to managed service (RDS/Cloud SQL) when needed"
+
+subsystems:
+  - name: "Data storage"
+    status: "included"
+    rationale: "Required for persisting users, jobs, applications, transactions, reviews"
+    notes: "Self-hosted PostgreSQL in Docker container"
+
+  - name: "Auth/Identity"
+    status: "included"
+    rationale: "Required for user authentication via Firebase Auth (Facebook + Phone OTP)"
+    notes: "Firebase Authentication (SaaS), tokens verified via Firebase Admin SDK"
+
+  - name: "Clients/UI"
+    status: "included"
+    rationale: "Required for web and mobile access to marketplace"
+    notes: "React web app + React Native mobile app with i18n"
+
+  - name: "Edge/API layer"
+    status: "included"
+    rationale: "Required for REST API serving clients"
+    notes: "Express + TypeScript backend, single monolithic API"
+
+  - name: "Application services"
+    status: "included"
+    rationale: "Required for business logic (jobs, applications, credits, reviews)"
+    notes: "Embedded in monolithic backend"
+
+  - name: "Async/workers"
+    status: "not_applicable"
+    rationale: "No background jobs required for v1 workflows"
+    notes: "All operations are synchronous request-response"
+
+  - name: "Search/Indexing"
+    status: "not_applicable"
+    rationale: "Basic job browsing uses simple DB queries, no advanced search required in v1"
+    notes: "PostgreSQL indexes sufficient for filtering by status"
+
+  - name: "Messaging/Realtime"
+    status: "not_applicable"
+    rationale: "No live updates or chat required per PRD"
+    notes: "All interactions via REST API"
+
+  - name: "Payments/Billing"
+    status: "not_applicable"
+    rationale: "v1 uses fake credit system only, real payments out of scope"
+    notes: "Credit transfers are internal database operations"
+
+  - name: "Analytics/Telemetry"
+    status: "not_applicable"
+    rationale: "No user tracking or analytics required for v1"
+    notes: "Data extraction for pricing is via direct DB queries"
+
+  - name: "Security/Compliance"
+    status: "included"
+    rationale: "Basic auth required, low-sensitivity data"
+    notes: "Firebase Auth + RBAC, no advanced compliance requirements"
+
+  - name: "Integration layer"
+    status: "included"
+    rationale: "Firebase Auth integration required"
+    notes: "Firebase Admin SDK for token verification"
+
+  - name: "Observability/Operations"
+    status: "not_applicable"
+    rationale: "No monitoring/logging requirements specified for v1"
+    notes: "Standard logging via console/file, optional for production"
+
+  - name: "Admin/Support tools"
+    status: "deferred"
+    rationale: "Not required for v1 prototype, may be needed later"
+    notes: "Direct DB access for now"
+
+  - name: "Data pipeline/ML"
+    status: "not_applicable"
+    rationale: "No ML or data processing required"
+    notes: "Pricing data extraction is manual via DB queries"
+
+requirement_mapping:
+  - requirement_id: "FR-1"
+    design_elements:
+      - component: "Backend API"
+      - api: "POST /auth/verify-token"
+      - entity: "User"
+    notes: "Firebase Auth integration, credit allocation on first login (200000 MNT for clients)"
+
+  - requirement_id: "FR-2"
+    design_elements:
+      - component: "Backend API"
+      - api: "POST /jobs"
+      - entity: "Job"
+    notes: "Job creation with title, description, budget in MNT"
+
+  - requirement_id: "FR-3"
+    design_elements:
+      - component: "Backend API"
+      - api: "GET /jobs, POST /jobs/:id/applications"
+      - entity: "Application"
+    notes: "Job browsing and application submission with proposed rate in MNT"
+
+  - requirement_id: "FR-4"
+    design_elements:
+      - component: "Backend API"
+      - api: "GET /jobs/:id/applications, POST /jobs/:id/hire"
+      - entity: "Application, Job"
+    notes: "Application listing and hiring workflow"
+
+  - requirement_id: "FR-5"
+    design_elements:
+      - component: "Backend API"
+      - api: "POST /jobs/:id/complete"
+      - entity: "Transaction, User"
+    notes: "Job completion, credit transfer, rate logging for data extraction"
+
+  - requirement_id: "FR-6"
+    design_elements:
+      - component: "Backend API"
+      - api: "POST /reviews"
+      - entity: "Review"
+    notes: "Review submission after job completion"
+
+  - requirement_id: "FR-7"
+    design_elements:
+      - component: "Backend API"
+      - api: "GET /users/:id/profile"
+      - entity: "User, Job, Review"
+    notes: "Tasker profile with completed jobs count and reviews"
+
+  - requirement_id: "FR-8"
+    design_elements:
+      - component: "Web Client, Mobile Client"
+      - api: "N/A (client-side i18n)"
+      - entity: "User (preferred_language)"
+    notes: "i18n with i18next, English as source language, Mongolian translations in single message file"
+
+open_questions:
+  - question: "What Firebase project ID and config should be used?"
+    context: "Firebase Auth integration requires Firebase project setup and configuration"
+    blocking: true
+    proposed_answer: "Create new Firebase project in Google Cloud Console, enable Facebook Auth and Phone Authentication"
+    priority: "high"
+
+  - question: "How should database backups be implemented?"
+    context: "Docker volume persistence needs backup strategy for data safety"
+    blocking: false
+    proposed_answer: "Cron job running pg_dump daily to backup volume or managed database backup service"
+    priority: "medium"
+
+  - question: "Should there be an admin interface or tool for manual data management?"
+    context: "V1 may need manual interventions (fix stuck jobs, adjust credits, etc.)"
+    blocking: false
+    proposed_answer: "Direct database access via psql until admin tool is needed"
+    priority: "low"
+
+risks:
+  - risk: "Firebase Auth SaaS dependency contradicts minimize SaaS constraint"
+    impact: "low"
+    probability: "high"
+    mitigation: "Accepted trade-off for OAuth2 + OTP complexity. Documented constraint relaxation."
+
+  - risk: "Single VPS single point of failure"
+    impact: "medium"
+    probability: "medium"
+    mitigation: "Docker volume backups, quick recovery via new VPS deployment. Horizontal scaling deferred beyond v1."
+
+  - risk: "Credit system may be gamed by users creating multiple accounts"
+    impact: "medium"
+    probability: "medium"
+    mitigation: "Firebase Auth email verification limits duplicate accounts per email. Monitor for patterns in analytics."
+
+  - risk: "Manual translation quality for Mongolian may have issues"
+    impact: "medium"
+    probability: "medium"
+    mitigation: "Review translations with native Mongolian speakers before launch. Allow feedback-driven corrections."
+
+  - risk: "No tasker confirmation for job completion may lead to disputes"
+    impact: "medium"
+    probability: "medium"
+    mitigation: "Document that v1 is client-reported only. Add tasker confirmation flow in v2 if needed."
+
+  - risk: "Database performance degradation as data grows"
+    impact: "low"
+    probability: "low"
+    mitigation: "Proper indexing defined. 1-5K users well within single instance capacity. Monitor query times."
