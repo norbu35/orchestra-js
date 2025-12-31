@@ -60,6 +60,10 @@ def read_artifact(path: Path, spec: ArtifactSpec) -> ArtifactResult:
             return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
         if isinstance(value, str) and not value.strip():
             return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
+        if isinstance(value, list) and not value:
+            return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
+        if isinstance(value, dict) and not value:
+            return ArtifactResult(path=path, exists=True, valid=False, ok=False, status=status, payload=data)
     ok = status in spec.ok_statuses
     return ArtifactResult(path=path, exists=True, valid=True, ok=ok, status=status, payload=data)
 

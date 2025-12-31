@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -21,8 +22,30 @@ from planning.plan_validation import PlanValidationError, format_plan_errors, va
 from engine.prompt_builder import PromptBuilder
 from engine.phase_runner import PhaseRunner
 from engine.state_machine import Phase, StateMachine
+from engine.worktrees import WorktreeManager, TaskWorktree
 from infra.store import Store
+from infra.config import ModelSpec
 from planning.tests_manifest import load_tests_manifest, resolve_tests_manifest_path
+
+
+@dataclass
+class ModelGate:
+    spec: ModelSpec | None
+    capacity: int
+    in_flight: int = 0
+
+    def available(self) -> bool:
+        return self.in_flight < self.capacity
+
+    def acquire(self) -> bool:
+        if self.in_flight >= self.capacity:
+            return False
+        self.in_flight += 1
+        return True
+
+    def release(self) -> None:
+        if self.in_flight > 0:
+            self.in_flight -= 1
 
 
 class Scheduler:
@@ -42,6 +65,8 @@ class Scheduler:
         tests_manifest_path: Path,
         docs_policy_path: Path,
         plan_repair_max_attempts: int,
+        worktree_manager: WorktreeManager | None = None,
+        model_pool: list[ModelSpec] | None = None,
     ) -> None:
         self.store = store
         self.plan_path = plan_path
@@ -56,11 +81,14 @@ class Scheduler:
         self.docs_dir = docs_dir
         self.tests_manifest_path = tests_manifest_path
         self.docs_policy_path = docs_policy_path
+        self.worktree_manager = worktree_manager
         self.tests_manifest: dict[str, Any] | None = None
         self.plan_repair_max_attempts = plan_repair_max_attempts
         self.running = False
         self.paused = False
         self._stop = False
+        self.model_pool = model_pool or []
+        self._model_rr_index = 0
         self.prompt_builder = PromptBuilder(
             artifacts_dir,
             project_root,
@@ -80,27 +108,75 @@ class Scheduler:
 
     def load_plan_into_store(self) -> None:
         plan_path = Path(self.plan_path)
+        self.store.add_log_event(
+            "info",
+            "plan.load.started",
+            None,
+            step="plan",
+            plan_path=str(plan_path),
+        )
         plan = load_plan(plan_path)
         manifest_path = resolve_tests_manifest_path(plan_path, self.tests_manifest_path)
         self.tests_manifest_path = manifest_path
         if not manifest_path.exists():
-            self.store.add_log("error", f"tests manifest not found at {manifest_path}", None)
+            self.store.add_log_event(
+                "error",
+                "tests.manifest.missing",
+                None,
+                step="plan",
+                manifest_path=str(manifest_path),
+            )
             raise ValueError(f"tests manifest missing at {manifest_path}")
         manifest = load_tests_manifest(manifest_path)
         if manifest is None:
-            self.store.add_log("error", f"tests manifest invalid at {manifest_path}", None)
+            self.store.add_log_event(
+                "error",
+                "tests.manifest.invalid",
+                None,
+                step="plan",
+                manifest_path=str(manifest_path),
+            )
             raise ValueError(f"tests manifest invalid at {manifest_path}")
+        self.store.add_log_event(
+            "info",
+            "tests.manifest.loaded",
+            None,
+            step="plan",
+            manifest_path=str(manifest_path),
+        )
         self.tests_manifest = manifest
         self.phase_runner.update_tests_manifest(manifest_path, manifest)
         errors = validate_plan(plan, manifest)
         if errors:
+            self.store.add_log_event(
+                "warn",
+                "plan.validation.failed",
+                None,
+                step="plan",
+                error_count=len(errors),
+            )
             plan = self._repair_plan(plan_path, plan, errors, manifest)
+        else:
+            self.store.add_log_event(
+                "info",
+                "plan.validated",
+                None,
+                step="plan",
+                task_count=len(plan.get("tasks", [])),
+            )
         plan_task_ids = [task.get("id") for task in plan.get("tasks", []) if isinstance(task, dict) and task.get("id")]
         self.store.archive_tasks_not_in(plan_task_ids)
         for task in plan.get("tasks", []):
             task_id = task["id"]
             depends_on = task.get("depends_on", [])
             self.store.upsert_task(task_id, "pending", task, depends_on)
+        self.store.add_log_event(
+            "info",
+            "plan.loaded",
+            None,
+            step="plan",
+            task_count=len(plan_task_ids),
+        )
 
     def _repair_plan(
         self,
@@ -111,18 +187,33 @@ class Scheduler:
     ) -> dict[str, Any]:
         if not _errors_repairable(errors):
             message = format_plan_errors(errors)
-            self.store.add_log("error", "plan validation failed; errors are not auto-repairable", None)
+            self.store.add_log_event(
+                "error",
+                "plan.validation.unrepairable",
+                None,
+                step="plan",
+                error_count=len(errors),
+            )
             raise ValueError(message)
-        self.store.add_log("warn", "plan validation failed; attempting repair", None)
+        self.store.add_log_event(
+            "warn",
+            "plan.repair.started",
+            None,
+            step="plan",
+            error_count=len(errors),
+        )
         current_plan = plan
         last_errors = errors
         for attempt in range(1, self.plan_repair_max_attempts + 1):
             invalid_ids = sorted({err.task_id for err in last_errors if err.task_id})
             if invalid_ids:
-                self.store.add_log(
+                self.store.add_log_event(
                     "warn",
-                    f"plan repair targeting tasks: {', '.join(invalid_ids)}",
+                    "plan.repair.targeting",
                     None,
+                    step="plan",
+                    task_ids=invalid_ids,
+                    attempt=attempt,
                 )
             prompt = build_plan_repair_prompt(
                 current_plan,
@@ -139,37 +230,46 @@ class Scheduler:
                 prompt,
             )
             if not result.ok:
-                self.store.add_log(
+                self.store.add_log_event(
                     "error",
-                    f"plan repair attempt {attempt} failed: {result.error or 'opencode error'}",
+                    "plan.repair.failed",
                     None,
+                    step="plan",
+                    attempt=attempt,
+                    reason=result.error or "opencode error",
                 )
                 continue
 
             response_text = extract_latest_message_text(result.text)
             if not response_text:
-                self.store.add_log(
+                self.store.add_log_event(
                     "error",
-                    f"plan repair attempt {attempt} returned no text",
+                    "plan.repair.no_text",
                     None,
+                    step="plan",
+                    attempt=attempt,
                 )
                 continue
 
             yaml_text = extract_yaml_from_text(response_text)
             if not yaml_text:
-                self.store.add_log(
+                self.store.add_log_event(
                     "error",
-                    f"plan repair attempt {attempt} did not return YAML",
+                    "plan.repair.no_yaml",
                     None,
+                    step="plan",
+                    attempt=attempt,
                 )
                 continue
 
             repaired_payload = parse_repaired_payload(yaml_text)
             if not repaired_payload:
-                self.store.add_log(
+                self.store.add_log_event(
                     "error",
-                    f"plan repair attempt {attempt} produced invalid YAML",
+                    "plan.repair.invalid_yaml",
                     None,
+                    step="plan",
+                    attempt=attempt,
                 )
                 continue
 
@@ -177,17 +277,21 @@ class Scheduler:
             last_errors = validate_plan(updated_plan, manifest)
             if not last_errors:
                 plan_path.write_text(yaml.safe_dump(updated_plan, sort_keys=False).rstrip() + "\n", encoding="utf-8")
-                self.store.add_log(
+                self.store.add_log_event(
                     "info",
-                    f"plan repaired successfully on attempt {attempt}",
+                    "plan.repair.succeeded",
                     None,
+                    step="plan",
+                    attempt=attempt,
                 )
                 return updated_plan
-
-                self.store.add_log(
+            else:
+                self.store.add_log_event(
                     "warn",
-                    f"plan repair attempt {attempt} failed validation",
+                    "plan.repair.validation_failed",
                     None,
+                    step="plan",
+                    attempt=attempt,
                 )
             current_plan = updated_plan
 
@@ -195,6 +299,7 @@ class Scheduler:
 
     def stop(self) -> None:
         self._stop = True
+        self.paused = False
 
     def pause(self) -> None:
         self.paused = True
@@ -202,16 +307,45 @@ class Scheduler:
     def resume(self) -> None:
         self.paused = False
 
+    def _resolve_task_worktree(self, task_id: str) -> TaskWorktree:
+        if not self.worktree_manager:
+            return TaskWorktree(
+                root=None,
+                workspace_dir=self.workspace_dir,
+                tests_dir=self.tests_dir,
+                docs_dir=self.docs_dir,
+                opencode_directory=self.workspace_dir,
+            )
+        return self.worktree_manager.prepare_task(task_id, self.workspace_dir, self.tests_dir, self.docs_dir)
+
     async def run_loop(self) -> None:
         self.running = True
-        sem = asyncio.Semaphore(self.max_concurrency)
+        model_gates = self._build_model_gates()
+        self._model_rr_index = 0
+        pool_summary = [
+            {"provider": gate.spec.provider_id, "model": gate.spec.model_id}
+            for gate in model_gates
+            if gate.spec
+        ]
+        self.store.add_log_event(
+            "info",
+            "scheduler.loop.started",
+            None,
+            step="scheduler",
+            per_model_capacity=self.max_concurrency,
+            total_capacity=self.max_concurrency * max(len(model_gates), 1),
+            model_pool=pool_summary,
+        )
+        exit_reason: str | None = None
         try:
             while not self._stop:
                 tasks = self.store.list_tasks()
                 if self._stop:
+                    exit_reason = "stop_requested"
                     break
                 done = {t["id"] for t in tasks if t["status"] == "done"}
                 in_flight = {r["task_id"] for r in self.store.list_active_runs()}
+                progressed = False
 
                 ready = []
                 for task in tasks:
@@ -223,6 +357,7 @@ class Scheduler:
                         retry_at = _parse_iso(task.get("retry_at"))
                         if retry_at is None or retry_at <= datetime.now(timezone.utc):
                             self.store.update_status(task["id"], "pending", blocked_reason=None, retry_at=None)
+                            progressed = True
                         else:
                             continue
                     if not set(task.get("depends_on", [])).issubset(done):
@@ -235,13 +370,48 @@ class Scheduler:
                             blocked_reason=decision.reason or "blocked by state machine",
                             retry_at=None,
                         )
+                        progressed = True
                         if decision.reason:
-                            self.store.add_log("warn", decision.reason, task["id"])
+                            self.store.add_log_event(
+                                "warn",
+                                "task.blocked",
+                                task["id"],
+                                step="scheduler",
+                                reason=decision.reason,
+                            )
                         continue
                     if decision.phase is None:
                         if task["status"] != "done":
+                            if self.worktree_manager:
+                                merged = await asyncio.to_thread(
+                                    self.worktree_manager.finalize_task,
+                                    task["id"],
+                                )
+                                if not merged:
+                                    self.store.update_status(
+                                        task["id"],
+                                        "blocked",
+                                        blocked_reason="worktree merge failed",
+                                        retry_at=None,
+                                    )
+                                    progressed = True
+                                    self.store.add_log_event(
+                                        "error",
+                                        "task.blocked",
+                                        task["id"],
+                                        step="scheduler",
+                                        reason="worktree merge failed",
+                                    )
+                                    continue
                             self.store.update_status(task["id"], "done", blocked_reason=None, retry_at=None)
-                            self.store.add_log("info", "task completed", task["id"])
+                            done.add(task["id"])
+                            progressed = True
+                            self.store.add_log_event(
+                                "info",
+                                "task.completed",
+                                task["id"],
+                                step="scheduler",
+                            )
                         continue
                     ready.append((task, decision.phase))
 
@@ -250,19 +420,80 @@ class Scheduler:
                     continue
 
                 if not ready and len(in_flight) == 0:
+                    if progressed:
+                        await asyncio.sleep(0.1)
+                        continue
+                    exit_reason = "idle"
                     break
 
                 for task, phase in ready:
-                    if sem.locked():
-                        break
                     if self._stop:
+                        exit_reason = "stop_requested"
                         break
-                    asyncio.create_task(self.phase_runner.run(task, phase, sem))
-
+                    gate = self._reserve_model_gate(model_gates)
+                    if gate is None:
+                        break
+                    worktree = self._resolve_task_worktree(task["id"])
+                    asyncio.create_task(
+                        self._run_with_gate(
+                            task,
+                            phase,
+                            gate,
+                            worktree,
+                        )
+                    )
                 await asyncio.sleep(0.2)
         finally:
+            if not exit_reason and self._stop:
+                exit_reason = "stop_requested"
+            self.store.add_log_event(
+                "info",
+                "scheduler.loop.stopped",
+                None,
+                step="scheduler",
+                reason=exit_reason or "unknown",
+            )
             self.running = False
             self._stop = False
+
+    def _build_model_gates(self) -> list[ModelGate]:
+        if self.model_pool:
+            return [ModelGate(spec, self.max_concurrency) for spec in self.model_pool]
+        return [ModelGate(None, self.max_concurrency)]
+
+    def _reserve_model_gate(self, gates: list[ModelGate]) -> ModelGate | None:
+        if not gates:
+            return None
+        total = len(gates)
+        for offset in range(total):
+            idx = (self._model_rr_index + offset) % total
+            gate = gates[idx]
+            if gate.acquire():
+                self._model_rr_index = (idx + 1) % total
+                return gate
+        return None
+
+    async def _run_with_gate(
+        self,
+        task: dict[str, Any],
+        phase: Phase,
+        gate: ModelGate,
+        worktree: TaskWorktree,
+    ) -> None:
+        try:
+            await self.phase_runner.run(
+                task,
+                phase,
+                None,
+                workspace_dir=worktree.workspace_dir,
+                tests_dir=worktree.tests_dir,
+                docs_dir=worktree.docs_dir,
+                opencode_directory=worktree.opencode_directory,
+                model_provider=gate.spec.provider_id if gate.spec else None,
+                model_id=gate.spec.model_id if gate.spec else None,
+            )
+        finally:
+            gate.release()
 
 
 def _parse_iso(value: Any) -> datetime | None:

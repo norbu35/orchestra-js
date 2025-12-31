@@ -34,7 +34,7 @@ def build_prompt(
         Phase.QA: "QA_SABATEUR.yaml",
         Phase.DOCS: "DOCS_SCRIBE.yaml",
     }[phase]
-    artifact_file_display = f"{artifact_dir_display}/{artifact_file}"
+    artifact_file_display = str((artifact_dir / artifact_file).resolve())
 
     tests_dir_display = _rel_or_abs(tests_dir, project_root)
     docs_dir_display = _rel_or_abs(docs_dir, project_root)
@@ -43,6 +43,7 @@ def build_prompt(
         "Follow your agent instructions and write the required artifact YAML file.",
         f"Artifact file: {artifact_file_display}",
         f"Tests directory: {tests_dir_display}",
+        "Use only the Tests directory above. Do NOT create separate test/ or tests/ folders.",
         f"Docs directory: {docs_dir_display}",
         "",
         f"Task ID: {task_id}",

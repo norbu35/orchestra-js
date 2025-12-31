@@ -35,7 +35,13 @@ class PromptBuilder:
         phase: Phase,
         task: dict[str, Any],
         tests_manifest: dict[str, Any] | None = None,
+        workspace_dir: Path | None = None,
+        tests_dir: Path | None = None,
+        docs_dir: Path | None = None,
     ) -> str:
+        workspace_dir = workspace_dir or self.workspace_dir
+        tests_dir = tests_dir or self.tests_dir
+        docs_dir = docs_dir or self.docs_dir
         extra_parts: list[str] = []
         tests_context_text = tests_context(
             phase,
@@ -53,14 +59,14 @@ class PromptBuilder:
                 f"Documentation policy:\n- (missing) expected at {self.docs_policy_path}"
             )
         if phase == Phase.REVIEW:
-            extra_parts.append(review_context(self.workspace_dir))
+            extra_parts.append(review_context(workspace_dir))
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
         return build_prompt(
             phase,
             task,
             self.artifacts_dir,
             self.project_root,
-            self.tests_dir,
-            self.docs_dir,
+            tests_dir,
+            docs_dir,
             extra_context=extra_context,
         )

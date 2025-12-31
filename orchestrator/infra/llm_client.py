@@ -13,5 +13,13 @@ class AgentResponse:
 
 
 class LLMClient(Protocol):
-    def run_agent(self, agent: str, payload: dict[str, Any], prompt: str | None = None) -> AgentResponse:
+    def run_agent(
+        self,
+        agent: str,
+        payload: dict[str, Any],
+        prompt: str | None = None,
+        directory: str | None = None,
+        model_provider: str | None = None,
+        model_id: str | None = None,
+    ) -> AgentResponse:
         ...

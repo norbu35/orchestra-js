@@ -28,8 +28,10 @@ This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
 
 ## Configuration & Runtime Notes
 - `start.sh` sources a parent `.env` file if present.
-- Required: `PROJECT_ROOT` (project root containing `artifacts/PLAN_STRATEGIST.yaml`).
+- Required: `PROJECT_ROOT` (project root containing `.orchestra/artifacts/PLAN_STRATEGIST.yaml`).
 - Common overrides: `WORKSPACE_DIR`, `TESTS_DIR`, `DOCS_DIR`, `ARTIFACTS_DIR`, `DOCS_POLICY_PATH`, `PLAN_PATH`, `OPENCODE_BASE_URL`, `MAX_CONCURRENCY`, `STATE_DB`, `LOG_DIR`, `OPENCODE_DIRECTORY`.
+- Model pooling: `OPENCODE_MODEL_POOL` (comma-separated provider/model list; multiplies effective concurrency by pool size).
+- Worktree overrides: `WORKTREE_STRATEGY`, `WORKTREE_ROOT`, `WORKTREE_BASE_BRANCH`, `WORKTREE_AUTO_MERGE`.
 - OpenCode is expected at `http://127.0.0.1:4096`.
 
 ## Coding Style & Naming Conventions
@@ -39,7 +41,7 @@ This repository is the Python FastAPI orchestrator for the multi-agent pipeline.
 
 ## Testing Guidelines
 - No automated tests currently live in this repo.
-- If adding tests, prefer `pytest` under `tests/` with `test_*.py`, and document the run command here.
+- If adding tests, follow `TESTS_DIR` (default `$PROJECT_ROOT/test`) and the tests manifest locations. Do not create a separate `tests/` directory unless `TESTS_DIR` points there.
 
 ## Commit & Pull Request Guidelines
 - Git history is empty, so no established commit style yet.

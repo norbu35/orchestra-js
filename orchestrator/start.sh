@@ -75,7 +75,7 @@ if [[ "$DOCS_DIR" != /* ]]; then
 fi
 export DOCS_DIR
 
-export ARTIFACTS_DIR="${ARTIFACTS_DIR:-$PROJECT_ROOT/artifacts}"
+export ARTIFACTS_DIR="${ARTIFACTS_DIR:-$PROJECT_ROOT/.orchestra/artifacts}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR/#\~/$HOME}"
 if [[ "$ARTIFACTS_DIR" != /* ]]; then
   ARTIFACTS_DIR="$PROJECT_ROOT/$ARTIFACTS_DIR"

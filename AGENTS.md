@@ -6,11 +6,11 @@ This repo is a multi-agent orchestration pipeline for software engineering. It i
 - A React control panel
 
 ### Key Files / Paths
-- `SPEC_ORACLE.yaml`: PRD artifact produced by Oracle (lives in `$PROJECT_ROOT/artifacts`).
-- `DESIGN_ARCHITECT.yaml`: Design spec produced by Architect (lives in `$PROJECT_ROOT/artifacts`).
-- `DOCS_POLICY_ARCHITECT.yaml`: Documentation policy produced by Architect (lives in `$PROJECT_ROOT/artifacts`).
-- `PLAN_STRATEGIST.yaml`: Task plan produced by Strategist (lives in `$PROJECT_ROOT/artifacts`).
-- `DOCS_SCRIBE.yaml`: Documentation summary produced by Scribe (lives in `$PROJECT_ROOT/artifacts/<task_id>/`).
+- `SPEC_ORACLE.yaml`: PRD artifact produced by Oracle (lives in `$PROJECT_ROOT/.orchestra/artifacts`).
+- `DESIGN_ARCHITECT.yaml`: Design spec produced by Architect (lives in `$PROJECT_ROOT/.orchestra/artifacts`).
+- `DOCS_POLICY_ARCHITECT.yaml`: Documentation policy produced by Architect (lives in `$PROJECT_ROOT/.orchestra/artifacts`).
+- `PLAN_STRATEGIST.yaml`: Task plan produced by Strategist (lives in `$PROJECT_ROOT/.orchestra/artifacts`).
+- `DOCS_SCRIBE.yaml`: Documentation summary produced by Scribe (lives in `$PROJECT_ROOT/.orchestra/artifacts/<task_id>/`).
 - OpenCode agent prompts live outside this repo: `~/.config/opencode/agent/*.md`
 - OpenCode config: `~/.config/opencode/opencode.jsonc`
 - Global standards: `~/.config/opencode/AGENTS.md`
@@ -68,7 +68,7 @@ Control panel: http://127.0.0.1:5173
 - Orchestrator uses `/api/*` endpoints (FastAPI updated).
 - SQLite state file: `orchestrator/state.db` (delete to reset).
 - Logs written to `logs/orchestrator.log`.
-- Start button: calls `/api/plan/load` then `/api/run` using `$PROJECT_ROOT/artifacts/PLAN_STRATEGIST.yaml`.
+- Start button: calls `/api/plan/load` then `/api/run` using `$PROJECT_ROOT/.orchestra/artifacts/PLAN_STRATEGIST.yaml`.
 - If tasks aren't running, verify OpenCode at `127.0.0.1:4096`.
 - Orchestrator runs a deterministic per-task loop: implement → review → patch → QA, using artifact files for state transitions.
 
@@ -94,13 +94,18 @@ Strategist:
 - Web UI: 5173
 
 ### New Env Vars
-- `ARTIFACTS_DIR`: artifact output directory (default `$PROJECT_ROOT/artifacts`)
+- `ARTIFACTS_DIR`: artifact output directory (default `$PROJECT_ROOT/.orchestra/artifacts`)
 - `WORKSPACE_DIR`: code workspace for agent output (default `$PROJECT_ROOT/src`)
-- `TESTS_DIR`: tests directory path (default `$PROJECT_ROOT/test`)
+- `TESTS_DIR`: tests directory path (default `$PROJECT_ROOT/test`). Use only this directory for tests; do not create `tests/` unless `TESTS_DIR` points there.
 - `DOCS_DIR`: documentation directory path (default `$PROJECT_ROOT/docs`)
-- `DOCS_POLICY_PATH`: documentation policy path (default `$PROJECT_ROOT/artifacts/DOCS_POLICY_ARCHITECT.yaml`)
+- `DOCS_POLICY_PATH`: documentation policy path (default `$PROJECT_ROOT/.orchestra/artifacts/DOCS_POLICY_ARCHITECT.yaml`)
 - `MAX_PHASE_ATTEMPTS`: max retries per phase (default 3)
+- `WORKTREE_STRATEGY`: set to `per_task` to isolate tasks in git worktrees (default `per_task`)
+- `WORKTREE_ROOT`: worktree directory root (default `$PROJECT_ROOT/.orchestra/worktrees`)
+- `WORKTREE_BASE_BRANCH`: base branch used to create worktrees (default `main`)
+- `WORKTREE_AUTO_MERGE`: auto-merge task branches into base (default `true`)
 - `OPENCODE_DIRECTORY`: working directory for OpenCode sessions (default `$WORKSPACE_DIR`)
+- `OPENCODE_MODEL_POOL`: optional comma-separated provider/model list (e.g. `zai-coding-plan/glm-4.7,openai/gpt-4o`); multiplies effective concurrency by pool size.
 - `OPENCODE_WAIT_SECONDS`: polling window for agent completion (default 120)
 - `OPENCODE_TIMEOUT`: request timeout for OpenCode SDK (default 600)
 

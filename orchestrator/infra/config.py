@@ -17,6 +17,7 @@ class OrchestratorConfig:
     opencode_directory: Path
     opencode_model_provider: str
     opencode_model_id: str
+    opencode_model_pool: tuple["ModelSpec", ...]
     opencode_timeout: int
     opencode_wait_seconds: int
     max_concurrency: int
@@ -27,6 +28,16 @@ class OrchestratorConfig:
     tests_manifest_path: Path
     docs_policy_path: Path
     plan_repair_max_attempts: int
+    worktree_strategy: str
+    worktree_root: Path
+    worktree_base_branch: str
+    worktree_auto_merge: bool
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    provider_id: str
+    model_id: str
 
 
 def _repo_root() -> Path:
@@ -48,7 +59,9 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
     tests_dir = _resolve_path(tests_dir, project_root)
     docs_dir = Path(env.get("DOCS_DIR", str(project_root / "docs"))).expanduser()
     docs_dir = _resolve_path(docs_dir, project_root)
-    artifacts_dir = Path(env.get("ARTIFACTS_DIR", str(project_root / "artifacts"))).expanduser()
+    artifacts_dir = Path(
+        env.get("ARTIFACTS_DIR", str(project_root / ".orchestra" / "artifacts"))
+    ).expanduser()
     artifacts_dir = _resolve_path(artifacts_dir, project_root)
     plan_path = Path(env.get("PLAN_PATH", str(artifacts_dir / "PLAN_STRATEGIST.yaml"))).expanduser()
     plan_path = _resolve_path(plan_path, project_root)
@@ -57,6 +70,12 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
     opencode_directory = _resolve_path(opencode_directory, project_root)
     opencode_model_provider = env.get("OPENCODE_MODEL_PROVIDER", "")
     opencode_model_id = env.get("OPENCODE_MODEL_ID", "")
+    model_pool = _parse_model_pool(env.get("OPENCODE_MODEL_POOL", ""))
+    if model_pool:
+        opencode_model_provider = model_pool[0].provider_id
+        opencode_model_id = model_pool[0].model_id
+    elif opencode_model_provider and opencode_model_id:
+        model_pool = [ModelSpec(opencode_model_provider, opencode_model_id)]
     opencode_timeout = int(env.get("OPENCODE_TIMEOUT", env.get("WRAPPER_TIMEOUT", "600")))
     opencode_wait_seconds = int(env.get("OPENCODE_WAIT_SECONDS", "120"))
     max_concurrency = int(env.get("MAX_CONCURRENCY", "2"))
@@ -74,6 +93,19 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
     ).expanduser()
     docs_policy_path = _resolve_path(docs_policy_path, project_root)
     plan_repair_max_attempts = int(env.get("PLAN_REPAIR_MAX_ATTEMPTS", "2"))
+    worktree_strategy = env.get("WORKTREE_STRATEGY", "per_task").strip().lower()
+    worktree_root = Path(
+        env.get("WORKTREE_ROOT", str(project_root / ".orchestra" / "worktrees"))
+    ).expanduser()
+    worktree_root = _resolve_path(worktree_root, project_root)
+    worktree_base_branch = env.get("WORKTREE_BASE_BRANCH", "main")
+    worktree_auto_merge = env.get("WORKTREE_AUTO_MERGE", "true").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "y",
+        "on",
+    )
     return OrchestratorConfig(
         root_dir=root_dir,
         project_root=project_root,
@@ -85,6 +117,7 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
         opencode_directory=opencode_directory,
         opencode_model_provider=opencode_model_provider,
         opencode_model_id=opencode_model_id,
+        opencode_model_pool=tuple(model_pool),
         opencode_timeout=opencode_timeout,
         opencode_wait_seconds=opencode_wait_seconds,
         max_concurrency=max_concurrency,
@@ -95,4 +128,25 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
         tests_manifest_path=tests_manifest_path,
         docs_policy_path=docs_policy_path,
         plan_repair_max_attempts=plan_repair_max_attempts,
+        worktree_strategy=worktree_strategy,
+        worktree_root=worktree_root,
+        worktree_base_branch=worktree_base_branch,
+        worktree_auto_merge=worktree_auto_merge,
     )
+
+
+def _parse_model_pool(raw: str) -> list[ModelSpec]:
+    if not raw:
+        return []
+    items = [item.strip() for item in raw.split(",") if item.strip()]
+    pool: list[ModelSpec] = []
+    for item in items:
+        provider_id = ""
+        model_id = ""
+        if ":" in item:
+            provider_id, model_id = item.split(":", 1)
+        elif "/" in item:
+            provider_id, model_id = item.split("/", 1)
+        if provider_id.strip() and model_id.strip():
+            pool.append(ModelSpec(provider_id.strip(), model_id.strip()))
+    return pool

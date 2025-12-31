@@ -25,40 +25,70 @@ class OpencodeAdapter(LLMClient):
         self.model_id = model_id or ""
         self.wait_seconds = wait_seconds
 
-    def run_agent(self, agent: str, payload: dict[str, Any], prompt: str | None = None) -> AgentResponse:
+    def run_agent(
+        self,
+        agent: str,
+        payload: dict[str, Any],
+        prompt: str | None = None,
+        directory: str | None = None,
+        model_provider: str | None = None,
+        model_id: str | None = None,
+    ) -> AgentResponse:
         try:
+            effective_provider = model_provider or self.model_provider
+            effective_model_id = model_id or self.model_id
             prompt_text = prompt or ""
-            query = {"directory": self.directory} if self.directory else None
+            if agent:
+                trimmed = prompt_text.lstrip()
+                if not trimmed.startswith(f"@{agent}"):
+                    prompt_text = f"@{agent}\n\n{prompt_text}"
+            query: dict[str, Any] | None = None
+            effective_directory = directory or self.directory
+            if effective_directory:
+                query = {"directory": effective_directory}
+            if agent:
+                query = (query or {}) | {"agent": agent}
+            create_body = {"title": f"Task {payload.get('id', '')}: {payload.get('title', '')}"}
+            if agent:
+                create_body["agent"] = agent
+            if effective_directory:
+                create_body["directory"] = effective_directory
+            if effective_provider and effective_model_id:
+                create_body["model"] = {
+                    "providerID": effective_provider,
+                    "modelID": effective_model_id,
+                }
             session = self.client.session.create(
-                extra_body={"title": f"Task {payload.get('id', '')}: {payload.get('title', '')}"},
+                extra_body=create_body,
                 extra_query=query,
             )
             session_id = _get_attr(session, ["id"])
             if not session_id:
                 return AgentResponse(ok=False, error="failed to create session")
 
-            if not self.model_provider or not self.model_id:
+            if not effective_provider or not effective_model_id:
                 return AgentResponse(
                     ok=False,
-                    error="missing model configuration; set OPENCODE_MODEL_PROVIDER and OPENCODE_MODEL_ID",
+                    error="missing model configuration; set OPENCODE_MODEL_PROVIDER/OPENCODE_MODEL_ID or OPENCODE_MODEL_POOL",
                 )
 
             response = self.client.session.chat(
                 session_id,
-                provider_id=self.model_provider,
-                model_id=self.model_id,
+                provider_id=effective_provider,
+                model_id=effective_model_id,
                 parts=[{"type": "text", "text": prompt_text}],
+                extra_body={"agent": agent} if agent else None,
                 extra_query=query,
             )
 
-            latest = self._poll_latest_message(session_id, query)
+            latest = _latest_from_response(response) or self._poll_latest_message(session_id, query)
 
             result = {
                 "status": "ok",
                 "agent": agent,
                 "task_id": payload.get("id"),
                 "session_id": session_id,
-                "model": {"providerID": self.model_provider, "modelID": self.model_id},
+                "model": {"providerID": effective_provider, "modelID": effective_model_id},
                 "prompt": prompt_text,
                 "response": _to_dict(response),
                 "latest_message": latest,
@@ -119,6 +149,28 @@ def _latest_completed_assistant(items: list[dict[str, Any]]) -> dict[str, Any] |
             "text": text,
         }
     return None
+
+
+def _latest_from_response(response: Any) -> dict[str, Any] | None:
+    data = _to_dict(response)
+    info = _get_nested(data, ["info"])
+    if not isinstance(info, dict):
+        return None
+    if not _get_nested(info, ["time", "completed"]):
+        return None
+    parts = data.get("parts", [])
+    if not isinstance(parts, list):
+        parts = []
+    text = "\n".join(
+        part.get("text", "")
+        for part in parts
+        if isinstance(part, dict) and part.get("type") == "text"
+    )
+    return {
+        "message_id": info.get("id"),
+        "created": _get_nested(info, ["time", "created"]),
+        "text": text,
+    }
 
 
 def _to_dict(obj: Any) -> dict[str, Any]:

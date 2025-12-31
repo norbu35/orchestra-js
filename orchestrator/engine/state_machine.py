@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,10 @@ class StateMachine:
                 allowed_statuses={"pass", "fail"},
                 ok_statuses={"pass"},
                 status_path=["artifact", "status"],
+                required_fields=[
+                    ["tests", "run"],
+                    ["results", "acceptance_criteria"],
+                ],
             ),
             Phase.DOCS: ArtifactSpec(
                 phase=Phase.DOCS.value,
@@ -123,14 +128,10 @@ class StateMachine:
 
         if review.status == "needs_changes":
             if patch and patch.valid and patch.status == "patched":
-                if qa and qa.valid:
-                    if qa.status == "fail":
-                        return PhaseDecision(phase=Phase.PATCH, blocked=False)
-                    if qa.status == "pass":
-                        if _requires_rereview(patch, qa):
-                            return PhaseDecision(phase=Phase.REVIEW, blocked=False)
-                        return docs_decision()
-                return PhaseDecision(phase=Phase.QA, blocked=False)
+                # After a patch, re-review if the patch is newer than the review.
+                if _artifact_is_newer(patch, review):
+                    return PhaseDecision(phase=Phase.REVIEW, blocked=False)
+                return PhaseDecision(phase=Phase.PATCH, blocked=False)
             if patch and patch.valid and patch.status == "blocked":
                 return PhaseDecision(phase=None, blocked=True, reason="patch blocked")
             return PhaseDecision(phase=Phase.PATCH, blocked=False)
@@ -138,9 +139,15 @@ class StateMachine:
         if review.status == "approved":
             if qa and qa.valid:
                 if qa.status == "fail":
-                    return PhaseDecision(phase=Phase.PATCH, blocked=False)
+                    if _qa_requires_patch(qa):
+                        return PhaseDecision(phase=Phase.PATCH, blocked=False)
+                    return PhaseDecision(
+                        phase=None,
+                        blocked=True,
+                        reason="qa failed (no actionable fixes provided)",
+                    )
                 if qa.status == "pass":
-                    if _requires_rereview(patch, qa):
+                    if _requires_rereview(review, patch, qa):
                         return PhaseDecision(phase=Phase.REVIEW, blocked=False)
                     return docs_decision()
             return PhaseDecision(phase=Phase.QA, blocked=False)
@@ -148,10 +155,74 @@ class StateMachine:
         return PhaseDecision(phase=None, blocked=True, reason="invalid review status")
 
 
-def _requires_rereview(patch: ArtifactResult | None, qa: ArtifactResult | None) -> bool:
+def _requires_rereview(
+    review: ArtifactResult | None,
+    patch: ArtifactResult | None,
+    qa: ArtifactResult | None,
+) -> bool:
     patch_flag = _read_bool(patch, ["summary", "requires_rereview"])
     qa_flag = _read_bool(qa, ["handoff", "to_inquisitor", "rereview_recommended"])
-    return bool(patch_flag or qa_flag)
+
+    if patch_flag:
+        if review is None or not review.exists:
+            return True
+        if _artifact_is_newer(patch, review):
+            return True
+    if qa_flag:
+        if review is None or not review.exists:
+            return True
+        if _artifact_is_newer(qa, review):
+            return True
+    return False
+
+
+def _qa_requires_patch(qa: ArtifactResult | None) -> bool:
+    required = _read_list(qa, ["handoff", "to_surgeon", "required_fixes"])
+    if required is None:
+        return False
+    return any(str(item).strip() for item in required)
+
+
+def _artifact_is_newer(candidate: ArtifactResult | None, reference: ArtifactResult | None) -> bool:
+    candidate_ts = _artifact_timestamp(candidate)
+    reference_ts = _artifact_timestamp(reference)
+    if candidate_ts is None or reference_ts is None:
+        return False
+    return candidate_ts > reference_ts
+
+
+def _artifact_timestamp(result: ArtifactResult | None) -> float | None:
+    if not result or not result.exists:
+        return None
+    parsed_ts: float | None = None
+    payload = result.payload or {}
+    if isinstance(payload, dict):
+        artifact = payload.get("artifact")
+        if isinstance(artifact, dict):
+            ts = artifact.get("last_updated_utc")
+            if isinstance(ts, str):
+                parsed = _parse_iso(ts)
+                if parsed is not None:
+                    parsed_ts = parsed.timestamp()
+    try:
+        file_ts = result.path.stat().st_mtime
+    except Exception:
+        file_ts = None
+    if file_ts is None:
+        return parsed_ts
+    if parsed_ts is None:
+        return file_ts
+    # Prefer file mtime when the artifact's timestamp looks skewed.
+    if abs(parsed_ts - file_ts) > 300:
+        return file_ts
+    return parsed_ts
+
+
+def _parse_iso(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
 
 def _read_bool(result: ArtifactResult | None, path: list[str]) -> bool:
@@ -163,3 +234,16 @@ def _read_bool(result: ArtifactResult | None, path: list[str]) -> bool:
             return False
         current = current.get(key)
     return bool(current)
+
+
+def _read_list(result: ArtifactResult | None, path: list[str]) -> list[Any] | None:
+    if not result or not result.payload:
+        return None
+    current: Any = result.payload
+    for key in path:
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+    if isinstance(current, list):
+        return current
+    return None

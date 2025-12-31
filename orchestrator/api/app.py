@@ -9,8 +9,8 @@ import urllib.request
 from pathlib import Path
 from typing import Iterator
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.config import load_config  # noqa: E402
 from infra.opencode_adapter import OpencodeAdapter  # noqa: E402
 from engine.scheduler import Scheduler  # noqa: E402
+from engine.worktrees import WorktreeConfig, WorktreeManager  # noqa: E402
 from engine.state_machine import StateMachine  # noqa: E402
 from infra.store import Store  # noqa: E402
 
@@ -67,6 +68,17 @@ scheduler = Scheduler(
     config.tests_manifest_path,
     config.docs_policy_path,
     config.plan_repair_max_attempts,
+    worktree_manager=WorktreeManager(
+        config.project_root,
+        WorktreeConfig(
+            enabled=config.worktree_strategy == "per_task",
+            root=config.worktree_root,
+            base_branch=config.worktree_base_branch,
+            auto_merge=config.worktree_auto_merge,
+        ),
+        store=store,
+    ),
+    model_pool=list(config.opencode_model_pool),
 )
 
 
@@ -105,9 +117,24 @@ async def log_requests(request, call_next):  # type: ignore[no-untyped-def]
         raise
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+@app.get("/api/status")
+def status() -> dict:
+    if scheduler.running and scheduler.paused:
+        state = "paused"
+    elif scheduler.running:
+        state = "running"
+    else:
+        state = "idle"
+    return {"status": state, "running": scheduler.running, "paused": scheduler.paused}
 
 
 @app.post("/api/plan/load")
@@ -135,7 +162,13 @@ async def run(req: RunRequest | None = None) -> dict:
 def stop() -> dict:
     scheduler.stop()
     store.mark_in_progress_stopped("stopped by user")
-    store.add_log("warn", "stop requested; in-progress tasks marked stopped by user")
+    store.add_log_event(
+        "warn",
+        "scheduler.stop_requested",
+        None,
+        step="scheduler",
+        reason="stopped by user",
+    )
     return {"status": "stopping"}
 
 @app.post("/api/pause")
@@ -143,7 +176,7 @@ def pause() -> dict:
     if not scheduler.running:
         raise HTTPException(409, "scheduler not running")
     scheduler.pause()
-    store.add_log("info", "scheduler paused")
+    store.add_log_event("info", "scheduler.paused", None, step="scheduler")
     return {"status": "paused"}
 
 @app.post("/api/resume")
@@ -151,7 +184,7 @@ def resume() -> dict:
     if not scheduler.running:
         raise HTTPException(409, "scheduler not running")
     scheduler.resume()
-    store.add_log("info", "scheduler resumed")
+    store.add_log_event("info", "scheduler.resumed", None, step="scheduler")
     return {"status": "running"}
 
 @app.post("/api/reset")
@@ -305,5 +338,5 @@ def retry_task(task_id: str) -> dict:
     if not task:
         raise HTTPException(404, "task not found")
     store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
-    store.add_log("info", "task retry requested", task_id)
+    store.add_log_event("info", "task.retry_requested", task_id, step="scheduler")
     return {"status": "retrying"}

@@ -347,6 +347,13 @@ class Store:
             with log_file.open("a", encoding="utf-8") as f:
                 f.write(log_line)
 
+    def add_log_event(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> None:
+        payload: dict[str, Any] = {"event": event, **fields}
+        if task_id and "task_id" not in payload:
+            payload["task_id"] = task_id
+        message = json.dumps(payload, ensure_ascii=True, sort_keys=True)
+        self.add_log(level, message, task_id)
+
     def list_logs(self, limit: int = 200) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute(
