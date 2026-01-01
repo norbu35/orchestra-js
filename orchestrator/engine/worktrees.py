@@ -45,12 +45,6 @@ class WorktreeManager:
         if self.config.enabled:
             self.prune_worktrees()
 
-    def prune_worktrees(self) -> None:
-        """Prune stale git worktrees."""
-        repo_root = _git_repo_root(self.project_root)
-        if repo_root:
-            _run_git(["git", "-C", str(repo_root), "worktree", "prune"])
-
     def cleanup_task(self, task_id: str) -> None:
         """Forcefully remove a task's worktree and branch."""
         if not self.config.enabled:
@@ -211,7 +205,8 @@ def _git_branch_exists(repo_root: Path, branch: str) -> bool:
 
 def _resolve_base_branch(repo_root: Path, preferred: str) -> str:
     if _git_branch_exists(repo_root, preferred):
-        return preferred
+        if _git_branch_has_commits(repo_root, preferred):
+            return preferred
     code, stdout, _stderr = _run_git([
         "git",
         "-C",
@@ -223,6 +218,18 @@ def _resolve_base_branch(repo_root: Path, preferred: str) -> str:
     if code == 0 and stdout.strip():
         return stdout.strip()
     return preferred
+
+
+def _git_branch_has_commits(repo_root: Path, branch: str) -> bool:
+    code, _stdout, _stderr = _run_git([
+        "git",
+        "-C",
+        str(repo_root),
+        "rev-list",
+        "--count",
+        f"refs/heads/{branch}",
+    ])
+    return code == 0 and int(_stdout.strip() or 0) > 0
 
 
 def _git_worktree_add(

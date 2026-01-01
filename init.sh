@@ -199,7 +199,7 @@ OPENCODE_PORT=${OPENCODE_PORT:-4096}
 OPENCODE_BASE_URL="${OPENCODE_BASE_URL:-http://127.0.0.1:4096}"
 OPENCODE_MODEL_PROVIDER="${OPENCODE_MODEL_PROVIDER:-zai-coding-plan}"
 OPENCODE_MODEL_ID="${OPENCODE_MODEL_ID:-glm-4.7}"
-OPENCODE_MODEL_POOL="${OPENCODE_MODEL_POOL:-}"
+OPENCODE_MODEL_POOL="${OPENCODE_MODEL_POOL:-zai-coding-plan/glm-4.7,minimax/MiniMax-M2.1,openai/gpt-5.2-pro}"
 OPENCODE_WAIT_SECONDS=${OPENCODE_WAIT_SECONDS:-120}
 OPENCODE_TIMEOUT=${OPENCODE_TIMEOUT:-600}
 OPENCODE_DIRECTORY="$OPENCODE_DIRECTORY"
@@ -207,11 +207,30 @@ OPENCODE_DIRECTORY="$OPENCODE_DIRECTORY"
 MAX_CONCURRENCY=$MAX_CONCURRENCY
 MAX_PHASE_ATTEMPTS=$MAX_PHASE_ATTEMPTS
 RELOAD=${RELOAD:-0}
+WORKTREE_STRATEGY=${WORKTREE_STRATEGY:-disabled}
 EOF_CFG
 
 if [ "$GIT_INIT" = "init" ]; then
-  git -C "$PROJECT_ROOT" init >/dev/null 2>&1 || true
+  git -C "$PROJECT_ROOT" init --initial-branch=main >/dev/null 2>&1 || true
   echo "Initialized git repository in $PROJECT_ROOT"
+  GIT_IGNORE_PATH="$PROJECT_ROOT/.gitignore"
+  if [ ! -f "$GIT_IGNORE_PATH" ]; then
+    cat <<'EOF_GITIGNORE' > "$GIT_IGNORE_PATH"
+.orchestra/
+dist/
+node_modules/
+__pycache__/
+*.log
+*.pyc
+EOF_GITIGNORE
+    echo "Added .gitignore template"
+  fi
+  git -C "$PROJECT_ROOT" add .gitignore >/dev/null 2>&1 || true
+  if [ -z "$(git -C "$PROJECT_ROOT" log --oneline -1 2>/dev/null)" ]; then
+    git -C "$PROJECT_ROOT" commit --allow-empty -m "Initialize workspace" >/dev/null 2>&1 || true
+  else
+    git -C "$PROJECT_ROOT" commit -m "chore: bootstrap repository" >/dev/null 2>&1 || true
+  fi
 fi
 
 echo "Configuration written to $CONFIG_PATH"
