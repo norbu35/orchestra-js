@@ -21,6 +21,7 @@ from engine.scheduler import Scheduler  # noqa: E402
 from engine.worktrees import WorktreeConfig, WorktreeManager  # noqa: E402
 from engine.state_machine import StateMachine  # noqa: E402
 from infra.store import Store  # noqa: E402
+from infra.event_bus import EventBus  # noqa: E402
 
 config = load_config()
 PLAN_PATH = str(config.plan_path)
@@ -43,7 +44,8 @@ if not logger.handlers:
     logger.propagate = False
 
 app = FastAPI()
-store = Store(DB_PATH, LOG_DIR)
+event_bus = EventBus()
+store = Store(DB_PATH, LOG_DIR, event_bus)
 state_machine = StateMachine(config.artifacts_dir)
 opencode_client = OpencodeAdapter(
     base_url=OPENCODE_BASE_URL,
@@ -90,6 +92,13 @@ class RunRequest(BaseModel):
 async def startup() -> None:
     store.init_db()
     logger.info("orchestrator startup plan_path=%s db=%s log_dir=%s", PLAN_PATH, DB_PATH, LOG_DIR)
+    
+    async def heartbeat_loop():
+        while True:
+            await asyncio.sleep(5)
+            event_bus.emit_heartbeat()
+
+    asyncio.create_task(heartbeat_loop())
 
 
 @app.middleware("http")
@@ -189,6 +198,7 @@ def resume() -> dict:
 
 @app.post("/api/reset")
 def reset() -> dict:
+    scheduler.stop()
     store.reset()
     return {"status": "reset"}
 
@@ -209,6 +219,25 @@ def list_logs() -> list[dict]:
 @app.get("/api/agent-logs")
 def list_agent_logs(limit: int = Query(200, ge=1, le=2000)) -> list[dict]:
     return store.list_agent_logs(limit=limit)
+
+@app.get("/api/stream")
+async def stream_events(request: Request) -> StreamingResponse:
+    async def event_generator():
+        # Send initial state or a "connected" event
+        yield f"event: connected\ndata: {json.dumps({'status': 'connected'})}\n\n"
+        
+        async for event in event_bus.subscribe():
+            if await request.is_disconnected():
+                break
+            
+            if event['type'] == 'heartbeat':
+                yield ": keep-alive\n\n"
+                continue
+
+            data = json.dumps(event['data'], default=str)
+            yield f"event: {event['type']}\ndata: {data}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @app.get("/api/opencode/events")
 def opencode_events() -> StreamingResponse:
@@ -317,8 +346,7 @@ def opencode_events() -> StreamingResponse:
                 }
                 text = json.dumps(payload, ensure_ascii=True)
                 yield f"event: message\ndata: {text}\n\n".encode("utf-8")
-                time.sleep(backoff)
-                backoff = min(backoff * 2, 10.0)
+                time.sleep(5)
                 continue
 
     return StreamingResponse(stream(), media_type="text/event-stream")

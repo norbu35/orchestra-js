@@ -19,10 +19,10 @@ import {
   sortFilterEntries
 } from "./lib/format";
 import { categorizeOpencodeType } from "./lib/opencode";
-import { extractSummary } from "./lib/jsonUtils";
+import { extractSummary, tryParseJson } from "./lib/jsonUtils";
 import { getAgentLogFilterMeta, getAgentLogTokenSummary } from "./lib/logParsing";
 import { formatLiveMessage, renderAgentLogMessage, renderSystemLogMessage } from "./lib/logRenderers";
-import { useAutoScroll, useMessageThreads, useOpencodeStream, useOrchestratorPolling } from "./hooks";
+import { useAutoScroll, useMessageThreads, useOpencodeStream, useOrchestratorStream } from "./hooks";
 import {
   ActivityStreamPanel,
   AgentLogsPanel,
@@ -40,34 +40,21 @@ export default function App() {
   const [errorSource, setErrorSource] = useState<"poll" | "action" | null>(null);
   const { events: opencodeEvents, connected: streamConnected, clearEvents: clearStream } = useOpencodeStream();
 
-  const handlePollSuccess = useCallback(() => {
-    if (errorSource === "poll") {
-      setError(null);
-      setErrorSource(null);
-    }
-  }, [errorSource]);
-
-  const handlePollError = useCallback((err: unknown) => {
-    setError(err instanceof Error ? err.message : String(err));
-    setErrorSource("poll");
-  }, []);
-
   const {
     tasks,
     logs,
     agentLogs,
     status,
     setStatus,
-    pollConnected,
-    lastPollAt,
-    loadTasks,
-    loadLogs,
-    loadAgentLogs
-  } = useOrchestratorPolling({
-    pollMs: POLL_MS,
-    onPollError: handlePollError,
-    onPollSuccess: handlePollSuccess
-  });
+    connected: pollConnected,
+    lastUpdateAt: lastPollAt,
+    reload
+  } = useOrchestratorStream();
+  
+  const loadTasks = reload;
+  const loadLogs = reload;
+  const loadAgentLogs = reload;
+
   const {
     messageThreads,
     runningTasks,
@@ -426,6 +413,62 @@ export default function App() {
     return { input, output, total: input + output };
   }, [agentLogs]);
 
+  const planRepairNotice = useMemo(() => {
+    const formatTasks = (value: unknown) => {
+      if (Array.isArray(value)) {
+        return value.filter((entry) => typeof entry === "string").join(", ") || null;
+      }
+      return null;
+    };
+    for (const log of [...logs].reverse()) {
+      const parsed = tryParseJson(log.message)?.value;
+      if (!parsed || typeof parsed !== "object") continue;
+      const event = typeof parsed.event === "string" ? parsed.event : "";
+      if (!event.startsWith("plan.repair")) continue;
+      const attempt = typeof parsed.attempt === "number" ? parsed.attempt : undefined;
+      const reason = typeof parsed.reason === "string" ? parsed.reason : undefined;
+      const errorCount = typeof parsed.error_count === "number" ? parsed.error_count : undefined;
+      const taskList = formatTasks(parsed.task_ids);
+      switch (event) {
+        case "plan.repair.started":
+          return {
+            message: `Plan repair started${errorCount ? ` (${errorCount} issue${errorCount === 1 ? "" : "s"})` : ""}. Strategist is revising the plan.`,
+            variant: "info"
+          };
+        case "plan.repair.targeting":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"} targeting ${taskList || "the plan"}…`,
+            variant: "info"
+          };
+        case "plan.repair.validation_failed":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"} produced an invalid plan and will retry.`,
+            variant: "warning"
+          };
+        case "plan.repair.failed":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"} failed${reason ? `: ${reason}` : ""}. Check the logs for details.`,
+            variant: "warning"
+          };
+        case "plan.repair.succeeded":
+          return {
+            message: `Plan repair succeeded on attempt ${attempt ?? "?"}. Reloading tasks.`,
+            variant: "info"
+          };
+        case "plan.repair.no_text":
+        case "plan.repair.no_yaml":
+        case "plan.repair.invalid_yaml":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"} could not parse the response and will retry.`,
+            variant: "warning"
+          };
+        default:
+          return null;
+      }
+    }
+    return null;
+  }, [logs]);
+
   const filteredLogs = useMemo(() => {
     const needle = logFilter.trim().toLowerCase();
     const base = onlyAlerts
@@ -585,6 +628,12 @@ export default function App() {
     <div className="app">
       <HeaderBar status={orchestrationStatus} />
       <StatsSection stats={stats} tokenTotals={tokenTotals} />
+
+      {planRepairNotice && (
+        <div className={`notice ${planRepairNotice.variant ?? ""}`}>
+          {planRepairNotice.message}
+        </div>
+      )}
 
       {stats.blocked > 0 && (
         <div className="notice">

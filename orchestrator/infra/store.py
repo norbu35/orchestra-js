@@ -1,23 +1,33 @@
 """SQLite-backed state for tasks and runs."""
 import json
 import sqlite3
+import contextlib
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Generator
+
+from .event_bus import EventBus
 
 
 UNSET = object()
 
 
 class Store:
-    def __init__(self, path: str, log_dir: str | None = None) -> None:
+    def __init__(self, path: str, log_dir: str | None = None, event_bus: EventBus | None = None) -> None:
         self.path = path
         self.log_dir = Path(log_dir) if log_dir else None
+        self.event_bus = event_bus
         if self.log_dir:
             self.log_dir.mkdir(parents=True, exist_ok=True)
 
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.path)
+    @contextlib.contextmanager
+    def _conn(self) -> Generator[sqlite3.Connection, None, None]:
+        conn = sqlite3.connect(self.path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def init_db(self) -> None:
         with self._conn() as conn:
@@ -93,6 +103,15 @@ class Store:
                     retry_at=excluded.retry_at;
                 """
             , (task_id, status, json.dumps(payload), json.dumps(depends_on), None, None))
+        
+        if self.event_bus:
+            # Fetch the updated task to broadcast
+            task = self.get_task(task_id)
+            if task:
+                active = self.get_active_run(task_id)
+                task["current_phase"] = active.get("phase") if active else None
+                task["current_phase_status"] = active.get("status") if active else None
+                self.event_bus.publish("task_updated", task)
 
     def archive_tasks_not_in(self, task_ids: list[str]) -> None:
         with self._conn() as conn:
@@ -119,6 +138,10 @@ class Store:
                     WHERE status = 'in_progress'
                     """
                 )
+        if self.event_bus:
+             # Ideally we broadcast all archived tasks, but a full refresh might be easier for the client
+             # For now, let's just emit a generic event or we can rely on list_tasks refresh
+             pass
 
     def list_tasks(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
@@ -175,15 +198,22 @@ class Store:
                     "UPDATE tasks SET status = ? WHERE id = ?",
                     (status, task_id),
                 )
-            return
-
-        blocked_value = None if blocked_reason is None else blocked_reason
-        retry_value = None if retry_at is None else retry_at
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE tasks SET status = ?, blocked_reason = ?, retry_at = ? WHERE id = ?",
-                (status, blocked_value, retry_value, task_id),
-            )
+        else:
+            blocked_value = None if blocked_reason is None else blocked_reason
+            retry_value = None if retry_at is None else retry_at
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE tasks SET status = ?, blocked_reason = ?, retry_at = ? WHERE id = ?",
+                    (status, blocked_value, retry_value, task_id),
+                )
+        
+        if self.event_bus:
+            task = self.get_task(task_id)
+            if task:
+                active = self.get_active_run(task_id)
+                task["current_phase"] = active.get("phase") if active else None
+                task["current_phase_status"] = active.get("status") if active else None
+                self.event_bus.publish("task_updated", task)
 
     def create_task_run(
         self,
@@ -219,6 +249,23 @@ class Store:
                 """,
                 (status, artifact_path, error, run_id),
             )
+        # We should probably emit task update here too since current_phase_status might change
+        # But for now let's rely on explicit status updates or the loop triggering it.
+        # Actually, the frontend uses active_task_cards which depends on current_phase_status.
+        # The scheduler updates task status often, but run status updates are also important.
+        # Ideally we'd map run_id back to task_id to emit event.
+        if self.event_bus:
+             with self._conn() as conn:
+                 row = conn.execute("SELECT task_id FROM task_runs WHERE id = ?", (run_id,)).fetchone()
+                 if row:
+                     task_id = row[0]
+                     task = self.get_task(task_id)
+                     if task:
+                        active = self.get_active_run(task_id)
+                        task["current_phase"] = active.get("phase") if active else None
+                        task["current_phase_status"] = active.get("status") if active else None
+                        self.event_bus.publish("task_updated", task)
+
 
     def get_active_run(self, task_id: str) -> dict[str, Any] | None:
         with self._conn() as conn:
@@ -297,6 +344,9 @@ class Store:
 
     def mark_in_progress_blocked(self, reason: str | None = None) -> None:
         with self._conn() as conn:
+            rows = conn.execute("SELECT id FROM tasks WHERE status = 'in_progress'").fetchall()
+            ids = [r[0] for r in rows]
+
             conn.execute(
                 "UPDATE tasks SET status = 'blocked', blocked_reason = ?, retry_at = NULL WHERE status = 'in_progress'",
                 (reason,),
@@ -305,8 +355,19 @@ class Store:
                 "UPDATE task_runs SET status = 'blocked', completed_at = CURRENT_TIMESTAMP WHERE status = 'in_progress'"
             )
 
+        if self.event_bus and ids:
+            for task_id in ids:
+                task = self.get_task(task_id)
+                if task:
+                    task["current_phase"] = None
+                    task["current_phase_status"] = None
+                    self.event_bus.publish("task_updated", task)
+
     def mark_in_progress_stopped(self, reason: str | None = None) -> None:
         with self._conn() as conn:
+            rows = conn.execute("SELECT id FROM tasks WHERE status = 'in_progress'").fetchall()
+            ids = [r[0] for r in rows]
+
             conn.execute(
                 "UPDATE tasks SET status = 'stopped', blocked_reason = ?, retry_at = NULL WHERE status = 'in_progress'",
                 (reason,),
@@ -319,6 +380,14 @@ class Store:
                 """,
                 (reason,),
             )
+        
+        if self.event_bus and ids:
+            for task_id in ids:
+                task = self.get_task(task_id)
+                if task:
+                    task["current_phase"] = None
+                    task["current_phase_status"] = None
+                    self.event_bus.publish("task_updated", task)
 
     def schedule_retry(self, task_id: str, retry_at: str, reason: str | None) -> None:
         with self._conn() as conn:
@@ -326,6 +395,13 @@ class Store:
                 "UPDATE tasks SET status = 'retry_scheduled', blocked_reason = ?, retry_at = ? WHERE id = ?",
                 (reason, retry_at, task_id),
             )
+        if self.event_bus:
+            task = self.get_task(task_id)
+            if task:
+                 # retry scheduled implies no active run
+                task["current_phase"] = None
+                task["current_phase_status"] = None
+                self.event_bus.publish("task_updated", task)
 
     def clear_retry(self, task_id: str) -> None:
         with self._conn() as conn:
@@ -333,19 +409,36 @@ class Store:
                 "UPDATE tasks SET blocked_reason = NULL, retry_at = NULL WHERE id = ?",
                 (task_id,),
             )
+        if self.event_bus:
+            task = self.get_task(task_id)
+            if task:
+                active = self.get_active_run(task_id)
+                task["current_phase"] = active.get("phase") if active else None
+                task["current_phase_status"] = active.get("status") if active else None
+                self.event_bus.publish("task_updated", task)
 
     def add_log(self, level: str, message: str, task_id: str | None = None) -> None:
         ts = datetime.now().astimezone().isoformat(timespec="seconds")
         with self._conn() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO logs (ts, task_id, level, message) VALUES (?, ?, ?, ?)",
                 (ts, task_id, level, message),
             )
+            log_id = cur.lastrowid
         if self.log_dir:
             log_line = f"{ts} {level.upper()} {task_id or '-'} {message}\n"
             log_file = self.log_dir / "orchestrator.log"
             with log_file.open("a", encoding="utf-8") as f:
                 f.write(log_line)
+        
+        if self.event_bus:
+            self.event_bus.publish("log_added", {
+                "id": log_id,
+                "ts": ts,
+                "task_id": task_id,
+                "level": level,
+                "message": message
+            })
 
     def add_log_event(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> None:
         payload: dict[str, Any] = {"event": event, **fields}
@@ -374,15 +467,25 @@ class Store:
     def add_agent_log(self, source: str, message: str, task_id: str | None = None) -> None:
         ts = datetime.now().astimezone().isoformat(timespec="seconds")
         with self._conn() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO agent_logs (ts, task_id, source, message) VALUES (?, ?, ?, ?)",
                 (ts, task_id, source, message),
             )
+            log_id = cur.lastrowid
         if self.log_dir:
             log_line = f"{ts} {source.upper()} {task_id or '-'} {message}\n"
             log_file = self.log_dir / "agent.log"
             with log_file.open("a", encoding="utf-8") as f:
                 f.write(log_line)
+        
+        if self.event_bus:
+            self.event_bus.publish("agent_log_added", {
+                "id": log_id,
+                "ts": ts,
+                "task_id": task_id,
+                "source": source,
+                "message": message
+            })
 
     def list_agent_logs(self, limit: int = 200) -> list[dict[str, Any]]:
         with self._conn() as conn:
@@ -407,8 +510,12 @@ class Store:
             conn.execute("DELETE FROM task_runs;")
             conn.execute("DELETE FROM logs;")
             conn.execute("DELETE FROM agent_logs;")
+        if self.event_bus:
+            self.event_bus.publish("reset", {})
 
     def clear_logs(self) -> None:
         with self._conn() as conn:
             conn.execute("DELETE FROM logs;")
             conn.execute("DELETE FROM agent_logs;")
+        if self.event_bus:
+            self.event_bus.publish("logs_cleared", {})
