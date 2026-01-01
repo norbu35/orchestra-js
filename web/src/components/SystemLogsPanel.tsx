@@ -7,6 +7,8 @@ type SystemLogsPanelProps = {
   setLogLimit: (value: number) => void;
   logFilter: string;
   setLogFilter: (value: string) => void;
+  logLevelFilter: string;
+  setLogLevelFilter: (value: string) => void;
   onlyAlerts: boolean;
   setOnlyAlerts: (value: boolean | ((prev: boolean) => boolean)) => void;
   renderSystemLogMessage: (log: Log, options?: { showTaskBadge?: boolean }) => JSX.Element;
@@ -18,6 +20,8 @@ export const SystemLogsPanel = ({
   setLogLimit,
   logFilter,
   setLogFilter,
+  logLevelFilter,
+  setLogLevelFilter,
   onlyAlerts,
   setOnlyAlerts,
   renderSystemLogMessage
@@ -33,6 +37,17 @@ export const SystemLogsPanel = ({
         >
           Alerts Only
         </button>
+        <select
+          className="filter-input"
+          value={logLevelFilter}
+          onChange={(e) => setLogLevelFilter(e.target.value)}
+        >
+          <option value="all">All Levels</option>
+          <option value="debug">Debug</option>
+          <option value="info">Info</option>
+          <option value="warn">Warning</option>
+          <option value="error">Error</option>
+        </select>
         <select
           className="filter-input"
           value={logLimit}

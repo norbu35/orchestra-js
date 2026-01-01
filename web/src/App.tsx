@@ -71,6 +71,7 @@ export default function App() {
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
   const [onlyAlerts, setOnlyAlerts] = useState(false);
   const [logLimit, setLogLimit] = useState(120);
+  const [logLevelFilter, setLogLevelFilter] = useState<string>("all");
   const [agentLogLimit, setAgentLogLimit] = useState(120);
   const [agentTypeFilters, setAgentTypeFilters] = useState<Record<string, boolean>>({});
   const [agentNameFilters, setAgentNameFilters] = useState<Record<string, boolean>>({});
@@ -471,14 +472,17 @@ export default function App() {
 
   const filteredLogs = useMemo(() => {
     const needle = logFilter.trim().toLowerCase();
-    const base = onlyAlerts
+    let base = onlyAlerts
       ? logs.filter((l) => ["warn", "error"].includes((l.level || "").toLowerCase()))
       : logs;
+    if (logLevelFilter !== "all") {
+      base = base.filter((l) => (l.level || "info").toLowerCase() === logLevelFilter);
+    }
     if (!needle) return base;
     return base.filter((l) =>
       `${l.ts} ${l.task_id ?? ""} ${l.level ?? ""} ${l.message}`.toLowerCase().includes(needle)
     );
-  }, [logs, logFilter, onlyAlerts]);
+  }, [logs, logFilter, onlyAlerts, logLevelFilter]);
 
   const agentLogMetaMap = useMemo(() => {
     const map = new Map<string, AgentLogFilterMeta>();
@@ -684,6 +688,8 @@ export default function App() {
             setLogLimit={setLogLimit}
             logFilter={logFilter}
             setLogFilter={setLogFilter}
+            logLevelFilter={logLevelFilter}
+            setLogLevelFilter={setLogLevelFilter}
             onlyAlerts={onlyAlerts}
             setOnlyAlerts={setOnlyAlerts}
             renderSystemLogMessage={renderSystemLogMessage}

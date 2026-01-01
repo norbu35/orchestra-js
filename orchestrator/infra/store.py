@@ -81,6 +81,21 @@ class Store:
                 """
             )
             self._ensure_task_columns(conn)
+            self._ensure_indexes(conn)
+
+    def _ensure_indexes(self, conn: sqlite3.Connection) -> None:
+        indexes = [
+            ("idx_task_status", "tasks", "status"),
+            ("idx_task_runs_status", "task_runs", "status"),
+            ("idx_task_runs_task_id", "task_runs", "task_id"),
+            ("idx_logs_task_id", "logs", "task_id"),
+            ("idx_agent_logs_task_id", "agent_logs", "task_id"),
+        ]
+        for idx_name, table, column in indexes:
+            try:
+                conn.execute(f"CREATE INDEX IF NOT EXISTS {idx_name} ON {table}({column})")
+            except sqlite3.OperationalError:
+                pass
 
     def _ensure_task_columns(self, conn: sqlite3.Connection) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()}
@@ -515,7 +530,7 @@ class Store:
             conn.execute("DELETE FROM logs;")
             conn.execute("DELETE FROM agent_logs;")
         if self.event_bus:
-            self.event_bus.publish("reset", {})
+            self.event_bus.publish("reset", {"tasks_cleared": True})
 
     def clear_logs(self) -> None:
         with self._conn() as conn:

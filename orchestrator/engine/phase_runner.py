@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ from infra.llm_client import LLMClient
 from engine.prompt_builder import PromptBuilder
 from engine.state_machine import Phase, StateMachine
 from infra.store import Store
+
+logger = logging.getLogger("orchestrator.phase")
 
 
 class PhaseRunner:
@@ -45,6 +48,10 @@ class PhaseRunner:
         model_provider: str | None = None,
         model_id: str | None = None,
     ) -> None:
+        task_id = task["id"]
+        task_title = task.get("title", task_id)
+        logger.info(f"Task {task_id}: Starting phase {phase.value} (title: {task_title})")
+
         if sem is None:
             await self._run_body(
                 task,
@@ -86,6 +93,14 @@ class PhaseRunner:
             reason = f"{phase.value} exceeded max attempts"
             self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
             self.store.add_log("error", reason, task_id)
+            self.store.add_log_event(
+                "error",
+                "phase.max_attempts_exceeded",
+                task_id,
+                step=phase.value,
+                phase=phase.value,
+                max_attempts=self.max_phase_attempts,
+            )
             return
 
         artifact_dir = self.state_machine.artifacts_dir / task_id
@@ -167,7 +182,7 @@ class PhaseRunner:
                 )
                 return
 
-            if self._log_opencode_response(task_id, result.text):
+            if self._log_opencode_response(task_id, result.text, phase):
                 if self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
                     return
                 if self._abort_if_stopped(task_id, run_id, artifact_path_str):
@@ -223,7 +238,7 @@ class PhaseRunner:
             return 1
         return int(latest["attempt"]) + 1
 
-    def _log_opencode_response(self, task_id: str, text: str | None) -> bool:
+    def _log_opencode_response(self, task_id: str, text: str | None, phase: Phase) -> bool:
         if not text:
             return False
         try:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import logging.handlers
 import sys
 import time
 import urllib.request
@@ -33,17 +34,55 @@ LOG_DIR = str(config.log_dir)
 
 api_log_dir = Path(LOG_DIR)
 api_log_dir.mkdir(parents=True, exist_ok=True)
-api_log_path = api_log_dir / "orchestrator_api.log"
-logger = logging.getLogger("orchestrator.api")
-logger.setLevel(logging.INFO)
-if not logger.handlers:
-    handler = logging.FileHandler(api_log_path, encoding="utf-8")
-    formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
-    handler.setFormatter(formatter)
-    logger.addHandler(handler)
-    logger.propagate = False
 
-app = FastAPI()
+LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format=LOG_FORMAT,
+    datefmt=DATE_FORMAT,
+)
+
+orchestrator_log_path = api_log_dir / "orchestrator.log"
+api_log_path = api_log_dir / "orchestrator_api.log"
+opencode_log_path = api_log_dir / "opencode.log"
+
+orchestrator_logger = logging.getLogger("orchestrator")
+orchestrator_logger.setLevel(logging.INFO)
+if orchestrator_logger.handlers:
+    for handler in list(orchestrator_logger.handlers):
+        orchestrator_logger.removeHandler(handler)
+file_handler = logging.handlers.RotatingFileHandler(
+    orchestrator_log_path, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+)
+file_handler.setFormatter(logging.Formatter(LOG_FORMAT, DATE_FORMAT))
+orchestrator_logger.addHandler(file_handler)
+
+api_logger = logging.getLogger("orchestrator.api")
+api_logger.setLevel(logging.INFO)
+for handler in list(api_logger.handlers):
+    api_logger.removeHandler(handler)
+api_file_handler = logging.handlers.RotatingFileHandler(
+    api_log_path, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+)
+api_file_handler.setFormatter(logging.Formatter(LOG_FORMAT, DATE_FORMAT))
+api_logger.addHandler(api_file_handler)
+api_logger.propagate = False
+
+opencode_logger = logging.getLogger("orchestrator.opencode")
+opencode_logger.setLevel(logging.DEBUG)
+for handler in list(opencode_logger.handlers):
+    opencode_logger.removeHandler(handler)
+opencode_file_handler = logging.handlers.RotatingFileHandler(
+    opencode_log_path, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+)
+opencode_file_handler.setFormatter(logging.Formatter(LOG_FORMAT, DATE_FORMAT))
+opencode_logger.addHandler(opencode_file_handler)
+
+logger = api_logger
+
+app = FastAPI(title="Orchestrator API", version="1.0.0")
 event_bus = EventBus()
 store = Store(DB_PATH, LOG_DIR, event_bus)
 state_machine = StateMachine(config.artifacts_dir)
@@ -54,6 +93,17 @@ opencode_client = OpencodeAdapter(
     model_id=config.opencode_model_id,
     wait_seconds=config.opencode_wait_seconds,
     timeout=OPENCODE_TIMEOUT,
+)
+worktree_config = WorktreeConfig(
+    enabled=config.worktree_strategy == "per_task",
+    root=config.worktree_root,
+    base_branch=config.worktree_base_branch,
+    auto_merge=config.worktree_auto_merge,
+)
+worktree_manager = WorktreeManager(
+    config.project_root,
+    worktree_config,
+    store=store,
 )
 scheduler = Scheduler(
     store,
@@ -70,16 +120,7 @@ scheduler = Scheduler(
     config.tests_manifest_path,
     config.docs_policy_path,
     config.plan_repair_max_attempts,
-    worktree_manager=WorktreeManager(
-        config.project_root,
-        WorktreeConfig(
-            enabled=config.worktree_strategy == "per_task",
-            root=config.worktree_root,
-            base_branch=config.worktree_base_branch,
-            auto_merge=config.worktree_auto_merge,
-        ),
-        store=store,
-    ),
+    worktree_manager=worktree_manager,
     model_pool=list(config.opencode_model_pool),
 )
 
@@ -87,11 +128,18 @@ scheduler = Scheduler(
 class RunRequest(BaseModel):
     max_concurrency: int | None = None
 
+    @classmethod
+    def validate_max_concurrency(cls, v: int | None) -> int | None:
+        if v is not None and (v < 1 or v > 20):
+            raise HTTPException(400, "max_concurrency must be between 1 and 20")
+        return v
+
 
 @app.on_event("startup")
 async def startup() -> None:
     store.init_db()
     logger.info("orchestrator startup plan_path=%s db=%s log_dir=%s", PLAN_PATH, DB_PATH, LOG_DIR)
+    worktree_manager.initialize()
     
     async def heartbeat_loop():
         while True:
@@ -159,7 +207,9 @@ def load_plan() -> dict:
 
 @app.post("/api/run")
 async def run(req: RunRequest | None = None) -> dict:
-    if req and req.max_concurrency:
+    if req and req.max_concurrency is not None:
+        if req.max_concurrency < 1 or req.max_concurrency > 20:
+            raise HTTPException(400, "max_concurrency must be between 1 and 20")
         scheduler.max_concurrency = req.max_concurrency
     if scheduler.running:
         raise HTTPException(409, "scheduler already running")

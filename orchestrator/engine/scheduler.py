@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -26,6 +27,8 @@ from engine.worktrees import WorktreeManager, TaskWorktree
 from infra.store import Store
 from infra.config import ModelSpec
 from planning.tests_manifest import load_tests_manifest, resolve_tests_manifest_path
+
+logger = logging.getLogger("orchestrator.scheduler")
 
 
 @dataclass
@@ -89,6 +92,10 @@ class Scheduler:
         self._stop = False
         self.model_pool = model_pool or []
         self._model_rr_index = 0
+        logger.info(
+            f"Scheduler initialized: concurrency={max_concurrency}, "
+            f"max_attempts={max_phase_attempts}, worktree={worktree_manager is not None}"
+        )
         self.prompt_builder = PromptBuilder(
             artifacts_dir,
             project_root,
@@ -108,6 +115,7 @@ class Scheduler:
 
     def load_plan_into_store(self) -> None:
         plan_path = Path(self.plan_path)
+        logger.info(f"Loading plan from: {plan_path}")
         self.store.add_log_event(
             "info",
             "plan.load.started",
@@ -119,6 +127,7 @@ class Scheduler:
         manifest_path = resolve_tests_manifest_path(plan_path, self.tests_manifest_path)
         self.tests_manifest_path = manifest_path
         if not manifest_path.exists():
+            logger.error(f"Tests manifest not found: {manifest_path}")
             self.store.add_log_event(
                 "error",
                 "tests.manifest.missing",
@@ -164,7 +173,7 @@ class Scheduler:
                 step="plan",
                 task_count=len(plan.get("tasks", [])),
             )
-        plan_task_ids = [task.get("id") for task in plan.get("tasks", []) if isinstance(task, dict) and task.get("id")]
+        plan_task_ids = cast(list[str], [task.get("id") for task in plan.get("tasks", []) if isinstance(task, dict) and task.get("id")])
         self.store.archive_tasks_not_in(plan_task_ids)
         for task in plan.get("tasks", []):
             task_id = task["id"]
@@ -300,12 +309,30 @@ class Scheduler:
     def stop(self) -> None:
         self._stop = True
         self.paused = False
+        self.store.add_log_event(
+            "info",
+            "scheduler.stop.requested",
+            None,
+            step="scheduler",
+        )
 
     def pause(self) -> None:
         self.paused = True
+        self.store.add_log_event(
+            "info",
+            "scheduler.paused",
+            None,
+            step="scheduler",
+        )
 
     def resume(self) -> None:
         self.paused = False
+        self.store.add_log_event(
+            "info",
+            "scheduler.resumed",
+            None,
+            step="scheduler",
+        )
 
     def _resolve_task_worktree(self, task_id: str) -> TaskWorktree:
         if not self.worktree_manager:
@@ -319,6 +346,7 @@ class Scheduler:
         return self.worktree_manager.prepare_task(task_id, self.workspace_dir, self.tests_dir, self.docs_dir)
 
     async def run_loop(self) -> None:
+        self._stop = False
         self.running = True
         model_gates = self._build_model_gates()
         self._model_rr_index = 0
@@ -327,18 +355,24 @@ class Scheduler:
             for gate in model_gates
             if gate.spec
         ]
+        total_capacity = self.max_concurrency * max(len(model_gates), 1)
+        logger.info(f"Scheduler loop started: concurrency={self.max_concurrency}, gates={len(model_gates)}, total_capacity={total_capacity}")
+        logger.debug(f"Model pool: {pool_summary}")
+
         self.store.add_log_event(
             "info",
             "scheduler.loop.started",
             None,
             step="scheduler",
             per_model_capacity=self.max_concurrency,
-            total_capacity=self.max_concurrency * max(len(model_gates), 1),
+            total_capacity=total_capacity,
             model_pool=pool_summary,
         )
         exit_reason: str | None = None
+        loop_iteration = 0
         try:
             while not self._stop:
+                loop_iteration += 1
                 tasks = self.store.list_tasks()
                 if self._stop:
                     exit_reason = "stop_requested"
@@ -349,33 +383,35 @@ class Scheduler:
 
                 ready = []
                 for task in tasks:
-                    if task["id"] in in_flight:
+                    task_id = task["id"]
+                    if task_id in in_flight:
                         continue
                     if task["status"] in {"blocked", "archived"}:
                         continue
                     if task["status"] == "retry_scheduled":
                         retry_at = _parse_iso(task.get("retry_at"))
                         if retry_at is None or retry_at <= datetime.now(timezone.utc):
-                            self.store.update_status(task["id"], "pending", blocked_reason=None, retry_at=None)
+                            self.store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
                             progressed = True
                         else:
                             continue
                     if not set(task.get("depends_on", [])).issubset(done):
                         continue
-                    decision = self.state_machine.decide_next(task["id"])
+                    decision = self.state_machine.decide_next(task_id)
                     if decision.blocked:
                         self.store.update_status(
-                            task["id"],
+                            task_id,
                             "blocked",
                             blocked_reason=decision.reason or "blocked by state machine",
                             retry_at=None,
                         )
                         progressed = True
                         if decision.reason:
+                            logger.debug(f"Task {task_id}: blocked - {decision.reason}")
                             self.store.add_log_event(
                                 "warn",
                                 "task.blocked",
-                                task["id"],
+                                task_id,
                                 step="scheduler",
                                 reason=decision.reason,
                             )
@@ -434,6 +470,16 @@ class Scheduler:
                     if gate is None:
                         break
                     worktree = self._resolve_task_worktree(task["id"])
+                    self.store.add_log_event(
+                        "info",
+                        "task.dispatched",
+                        task["id"],
+                        step="scheduler",
+                        phase=phase.value,
+                        worktree_path=str(worktree.root) if worktree.root else None,
+                        model_provider=gate.spec.provider_id if gate.spec else None,
+                        model_id=gate.spec.model_id if gate.spec else None,
+                    )
                     asyncio.create_task(
                         self._run_with_gate(
                             task,

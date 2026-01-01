@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import logging
 import subprocess
-import threading
 import shutil
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from infra.store import Store
+
+logger = logging.getLogger("orchestrator.worktrees")
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,13 @@ class WorktreeManager:
         self.config = config
         self.store = store
         self._lock = threading.Lock()
+        self._initialized = False
+
+    def initialize(self) -> None:
+        """Initialize worktrees. Call this after store is ready."""
+        if self._initialized:
+            return
+        self._initialized = True
         if self.config.enabled:
             self.prune_worktrees()
 
@@ -40,10 +50,10 @@ class WorktreeManager:
         """Prune stale git worktrees."""
         repo_root = _git_repo_root(self.project_root)
         if repo_root:
+            logger.debug("Pruning git worktrees")
+            self._log("info", "worktree.prune.started", None)
             _run_git(["git", "-C", str(repo_root), "worktree", "prune"])
-
-        if self.config.enabled:
-            self.prune_worktrees()
+            self._log("info", "worktree.prune.completed", None)
 
     def cleanup_task(self, task_id: str) -> None:
         """Forcefully remove a task's worktree and branch."""
@@ -75,17 +85,20 @@ class WorktreeManager:
 
     def prepare_task(self, task_id: str, workspace_dir: Path, tests_dir: Path, docs_dir: Path) -> TaskWorktree:
         if not self.config.enabled:
+            self._log("info", "worktree.preparing.disabled", task_id)
             return TaskWorktree(None, workspace_dir, tests_dir, docs_dir, workspace_dir)
         repo_root = _git_repo_root(self.project_root)
         if not repo_root:
-            self._log("warn", "worktree.disabled", task_id, reason="git repository not found")
+            self._log("warn", "worktree.preparing.no_repo", task_id)
             return TaskWorktree(None, workspace_dir, tests_dir, docs_dir, workspace_dir)
+        self._log("info", "worktree.preparing", task_id, config_root=str(self.config.root))
         worktree_root = self._ensure_worktree(repo_root, task_id)
         if not worktree_root:
             return TaskWorktree(None, workspace_dir, tests_dir, docs_dir, workspace_dir)
         mapped_workspace = _remap_path(workspace_dir, self.project_root, worktree_root)
         mapped_tests = _remap_path(tests_dir, self.project_root, worktree_root)
         mapped_docs = _remap_path(docs_dir, self.project_root, worktree_root)
+        self._log("info", "worktree.prepared", task_id, worktree_root=str(worktree_root))
         return TaskWorktree(worktree_root, mapped_workspace, mapped_tests, mapped_docs, mapped_workspace)
 
     def finalize_task(self, task_id: str) -> bool:
@@ -139,6 +152,7 @@ class WorktreeManager:
             if worktree_path.exists():
                 if _is_worktree_path(repo_root, worktree_path) or (worktree_path / ".git").exists():
                     self._log("info", "worktree.reused", task_id, path=str(worktree_path))
+                    self._ensure_worktree_dirs(worktree_path)
                     return worktree_path
                 self._log("error", "worktree.collision", task_id, path=str(worktree_path), reason="directory exists but is not a worktree")
                 return None
@@ -165,7 +179,20 @@ class WorktreeManager:
                 branch=branch,
                 base_branch=base_branch,
             )
+            self._ensure_worktree_dirs(worktree_path)
             return worktree_path
+
+    def _ensure_worktree_dirs(self, worktree_path: Path) -> None:
+        """Ensure workspace, tests, and docs directories exist in worktree."""
+        dirs = ["src", "test", "docs"]
+        for d in dirs:
+            dir_path = worktree_path / d
+            if not dir_path.exists():
+                try:
+                    dir_path.mkdir(parents=True, exist_ok=True)
+                    self._log("debug", "worktree.dir.created", None, path=str(dir_path))
+                except Exception as exc:
+                    self._log("warn", "worktree.dir.failed", None, path=str(dir_path), error=str(exc))
 
     def _log(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> None:
         if self.store:

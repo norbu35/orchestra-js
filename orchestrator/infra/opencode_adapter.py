@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Any
 
 from opencode_ai import Opencode
 
 from infra.llm_client import AgentResponse, LLMClient
+
+logger = logging.getLogger("orchestrator.opencode")
 
 
 class OpencodeAdapter(LLMClient):
@@ -19,11 +22,13 @@ class OpencodeAdapter(LLMClient):
         wait_seconds: int = 120,
         timeout: int = 600,
     ) -> None:
+        self.base_url = base_url
         self.client = Opencode(base_url=base_url, timeout=timeout)
         self.directory = directory
         self.model_provider = model_provider or ""
         self.model_id = model_id or ""
         self.wait_seconds = wait_seconds
+        logger.info(f"OpencodeAdapter initialized: url={base_url}, timeout={timeout}, wait={wait_seconds}s")
 
     def run_agent(
         self,
@@ -34,17 +39,21 @@ class OpencodeAdapter(LLMClient):
         model_provider: str | None = None,
         model_id: str | None = None,
     ) -> AgentResponse:
+        task_id = payload.get("id", "unknown")
         try:
             effective_provider = model_provider or self.model_provider
             effective_model_id = model_id or self.model_id
             prompt_text = prompt or ""
-            
+
+            logger.debug(f"Task {task_id}: Running agent {agent} with provider={effective_provider}, model={effective_model_id}")
+
             # Prepend agent mention if not present
             if agent:
                 trimmed = prompt_text.lstrip()
                 if not trimmed.startswith(f"@{agent}"):
                     prompt_text = f"@{agent}\n\n{prompt_text}"
-            
+                    logger.debug(f"Task {task_id}: Added agent mention @{agent}")
+
             # Prepare query parameters
             query: dict[str, Any] | None = None
             effective_directory = directory or self.directory
@@ -52,9 +61,10 @@ class OpencodeAdapter(LLMClient):
                 query = {"directory": effective_directory}
             if agent:
                 query = (query or {}) | {"agent": agent}
-            
+
             # Prepare session creation body
-            create_body = {"title": f"Task {payload.get('id', '')}: {payload.get('title', '')}"}
+            task_title = payload.get("title", "")
+            create_body = {"title": f"Task {task_id}: {task_title}"}
             if agent:
                 create_body["agent"] = agent
             if effective_directory:
@@ -64,17 +74,25 @@ class OpencodeAdapter(LLMClient):
                     "providerID": effective_provider,
                     "modelID": effective_model_id,
                 }
-            
+                logger.info(f"Task {task_id}: Creating session with model {effective_provider}/{effective_model_id}")
+
             # Create session
+            logger.debug(f"Task {task_id}: Creating OpenCode session...")
+            session_start = time.time()
             session = self.client.session.create(
                 extra_body=create_body,
                 extra_query=query,
             )
+            session_duration = time.time() - session_start
             session_id = _get_attr(session, ["id"])
             if not session_id:
+                logger.error(f"Task {task_id}: Failed to create OpenCode session - no session ID returned")
                 return AgentResponse(ok=False, error="failed to create session")
 
+            logger.info(f"Task {task_id}: Session created successfully: {session_id} (took {session_duration:.2f}s)")
+
             if not effective_provider or not effective_model_id:
+                logger.error(f"Task {task_id}: Missing model configuration")
                 return AgentResponse(
                     ok=False,
                     error="missing model configuration; set OPENCODE_MODEL_PROVIDER/OPENCODE_MODEL_ID or OPENCODE_MODEL_POOL",
@@ -88,12 +106,22 @@ class OpencodeAdapter(LLMClient):
             # Add thinking capability params
             provider_key = (effective_provider or "").lower()
             model_key = (effective_model_id or "").lower()
+            thinking_enabled = False
             if provider_key == "zai-coding-plan" and model_key == "glm-4.7":
                 chat_extra_body["thinking"] = {"type": "enabled", "clear_thinking": False}
+                thinking_enabled = True
             if provider_key == "minimax" and "minimax-m2" in model_key:
                 chat_extra_body["thinking"] = {"type": "enabled"}
                 chat_extra_body["reasoning_split"] = True
+                thinking_enabled = True
 
+            if thinking_enabled:
+                logger.debug(f"Task {task_id}: Thinking capability enabled for {provider_key}/{model_key}")
+
+            prompt_length = len(prompt_text)
+            logger.info(f"Task {task_id}: Sending chat message to session {session_id} (prompt: {prompt_length} chars)")
+
+            chat_start = time.time()
             response = self.client.session.chat(
                 session_id,
                 provider_id=effective_provider,
@@ -102,9 +130,18 @@ class OpencodeAdapter(LLMClient):
                 extra_body=chat_extra_body if chat_extra_body else None,
                 extra_query=query,
             )
+            chat_duration = time.time() - chat_start
+            logger.debug(f"Task {task_id}: Chat response received in {chat_duration:.2f}s")
 
             # Retrieve latest message (immediate or poll)
-            latest = _latest_from_response(response) or self._poll_latest_message(session_id, query)
+            latest = _latest_from_response(response) or self._poll_latest_message(session_id, query, task_id)
+
+            poll_count = 0
+            if latest is None:
+                logger.warning(f"Task {task_id}: No immediate response, polling for results...")
+                latest = self._poll_latest_message(session_id, query, task_id, max_polls=10)
+                poll_count = 10
+
             model_info = {
                 "providerID": effective_provider,
                 "modelID": effective_model_id,
@@ -118,32 +155,59 @@ class OpencodeAdapter(LLMClient):
             if isinstance(latest, dict) and latest.get("parts"):
                 response_payload = latest
 
+            timed_out = latest is None
+            if timed_out:
+                logger.warning(f"Task {task_id}: Agent response timed out after {self.wait_seconds}s")
+            else:
+                msg_id = latest.get("message_id", "unknown") if latest else "unknown"
+                msg_length = len(latest.get("text", "")) if latest else 0
+                logger.info(f"Task {task_id}: Response received - msg_id={msg_id}, length={msg_length} chars")
+
             result = {
                 "status": "ok",
                 "agent": agent,
-                "task_id": payload.get("id"),
+                "task_id": task_id,
                 "session_id": session_id,
                 "model": model_info,
                 "prompt": prompt_text,
                 "response": response_payload,
                 "latest_message": latest,
                 "error": None,
-                "timed_out": latest is None,
+                "timed_out": timed_out,
             }
-            return AgentResponse(ok=True, text=json.dumps(result))
+            try:
+                return AgentResponse(ok=True, text=json.dumps(result))
+            except (TypeError, ValueError) as e:
+                logger.error(f"Task {task_id}: Failed to serialize response: {e}")
+                return AgentResponse(ok=False, error=f"failed to serialize response: {e}")
         except Exception as exc:
+            logger.exception(f"Task {task_id}: OpenCode error: {exc}")
             return AgentResponse(ok=False, error=str(exc))
 
-    def _poll_latest_message(self, session_id: str, query: dict[str, Any] | None) -> dict[str, Any] | None:
+    def _poll_latest_message(
+        self,
+        session_id: str,
+        query: dict[str, Any] | None,
+        task_id: str,
+        max_polls: int = 240,
+    ) -> dict[str, Any] | None:
         deadline = time.time() + self.wait_seconds
-        while time.time() < deadline:
+        poll_interval = 0.5
+        poll_count = 0
+        last_message_count = 0
+
+        logger.debug(f"Task {task_id}: Starting polling for session {session_id}")
+
+        while time.time() < deadline and poll_count < max_polls:
             messages = None
+            poll_error = None
             try:
                 messages = self.client.session.messages(
                     session_id,
                     extra_query=(query or {}) | {"limit": 50},
                 )
-            except Exception:
+            except Exception as e:
+                poll_error = str(e)
                 try:
                     raw = self.client.session.with_raw_response.messages(
                         session_id,
@@ -152,11 +216,31 @@ class OpencodeAdapter(LLMClient):
                     messages = raw.http_response.json()
                 except Exception:
                     messages = None
+
+            if messages is None:
+                if poll_error:
+                    logger.trace(f"Task {task_id}: Poll #{poll_count} error: {poll_error}")
+                else:
+                    logger.trace(f"Task {task_id}: Poll #{poll_count}: no messages yet")
+
             items = _extract_items(messages)
             assistant = _latest_assistant_message(items)
+
+            current_count = len(items)
+            if current_count != last_message_count:
+                logger.debug(f"Task {task_id}: Poll #{poll_count}: {current_count} messages (assistant: {'yes' if assistant else 'no'})")
+                last_message_count = current_count
+
             if assistant:
+                msg_id = assistant.get("message_id", "unknown")
+                msg_length = len(assistant.get("text", ""))
+                logger.info(f"Task {task_id}: Polling complete - found assistant message {msg_id} ({msg_length} chars)")
                 return assistant
-            time.sleep(0.5)
+
+            poll_count += 1
+            time.sleep(poll_interval)
+
+        logger.warning(f"Task {task_id}: Polling timed out after {poll_count} polls ({self.wait_seconds}s)")
         return None
 
 
@@ -234,6 +318,15 @@ def _to_dict(obj: Any) -> dict[str, Any]:
         return obj.to_dict()  # type: ignore[no-any-return]
     if hasattr(obj, "model_dump"):
         return obj.model_dump()  # type: ignore[no-any-return]
+    if isinstance(obj, str):
+        text = obj.strip()
+        if text:
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except (json.JSONDecodeError, ValueError):
+                pass
     return {}
 
 
