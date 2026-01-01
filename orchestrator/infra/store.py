@@ -365,8 +365,12 @@ class Store:
 
     def mark_in_progress_stopped(self, reason: str | None = None) -> None:
         with self._conn() as conn:
-            rows = conn.execute("SELECT id FROM tasks WHERE status = 'in_progress'").fetchall()
-            ids = [r[0] for r in rows]
+            # Identify tasks to update: both those marked in_progress AND those with active runs
+            rows_tasks = conn.execute("SELECT id FROM tasks WHERE status = 'in_progress'").fetchall()
+            ids = set(r[0] for r in rows_tasks)
+            
+            rows_runs = conn.execute("SELECT task_id FROM task_runs WHERE status = 'in_progress'").fetchall()
+            ids.update(r[0] for r in rows_runs)
 
             conn.execute(
                 "UPDATE tasks SET status = 'stopped', blocked_reason = ?, retry_at = NULL WHERE status = 'in_progress'",
