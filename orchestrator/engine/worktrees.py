@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,51 @@ class WorktreeManager:
         self.config = config
         self.store = store
         self._lock = threading.Lock()
+        if self.config.enabled:
+            self.prune_worktrees()
+
+    def prune_worktrees(self) -> None:
+        """Prune stale git worktrees."""
+        repo_root = _git_repo_root(self.project_root)
+        if repo_root:
+            _run_git(["git", "-C", str(repo_root), "worktree", "prune"])
+
+        if self.config.enabled:
+            self.prune_worktrees()
+
+    def prune_worktrees(self) -> None:
+        """Prune stale git worktrees."""
+        repo_root = _git_repo_root(self.project_root)
+        if repo_root:
+            _run_git(["git", "-C", str(repo_root), "worktree", "prune"])
+
+    def cleanup_task(self, task_id: str) -> None:
+        """Forcefully remove a task's worktree and branch."""
+        if not self.config.enabled:
+            return
+        repo_root = _git_repo_root(self.project_root)
+        if not repo_root:
+            return
+        
+        worktree_path = self.config.root / task_id
+        branch = _task_branch(task_id)
+        
+        with self._lock:
+            # Force remove worktree if git knows about it
+            _git_worktree_remove(repo_root, worktree_path)
+            
+            # Force remove directory if it still exists (e.g. wasn't a valid worktree or git failed)
+            if worktree_path.exists():
+                try:
+                    shutil.rmtree(worktree_path)
+                except Exception as exc:
+                    self._log("warn", "worktree.cleanup.failed", task_id, path=str(worktree_path), error=str(exc))
+
+            if _git_branch_exists(repo_root, branch):
+                _git_branch_delete(repo_root, branch)
+            
+            self.prune_worktrees()
+            self._log("info", "worktree.cleaned", task_id)
 
     def prepare_task(self, task_id: str, workspace_dir: Path, tests_dir: Path, docs_dir: Path) -> TaskWorktree:
         if not self.config.enabled:
@@ -100,15 +146,21 @@ class WorktreeManager:
                 if _is_worktree_path(repo_root, worktree_path) or (worktree_path / ".git").exists():
                     self._log("info", "worktree.reused", task_id, path=str(worktree_path))
                     return worktree_path
-                self._log("error", "worktree.invalid", task_id, path=str(worktree_path))
+                self._log("error", "worktree.collision", task_id, path=str(worktree_path), reason="directory exists but is not a worktree")
                 return None
 
             if _git_branch_exists(repo_root, branch):
-                ok = _git_worktree_add(repo_root, worktree_path, branch)
+                ok, stderr = _git_worktree_add(repo_root, worktree_path, branch)
             else:
-                ok = _git_worktree_add(repo_root, worktree_path, branch, base_branch)
+                ok, stderr = _git_worktree_add(repo_root, worktree_path, branch, base_branch)
             if not ok:
-                self._log("error", "worktree.create.failed", task_id, path=str(worktree_path))
+                self._log(
+                    "error",
+                    "worktree.create.failed",
+                    task_id,
+                    path=str(worktree_path),
+                    reason=stderr or "git worktree add failed",
+                )
                 return None
 
             self._log(
@@ -173,7 +225,12 @@ def _resolve_base_branch(repo_root: Path, preferred: str) -> str:
     return preferred
 
 
-def _git_worktree_add(repo_root: Path, path: Path, branch: str, base_branch: str | None = None) -> bool:
+def _git_worktree_add(
+    repo_root: Path,
+    path: Path,
+    branch: str,
+    base_branch: str | None = None,
+) -> tuple[bool, str]:
     args = ["git", "-C", str(repo_root), "worktree", "add"]
     if base_branch:
         args.extend(["-b", branch])
@@ -183,7 +240,7 @@ def _git_worktree_add(repo_root: Path, path: Path, branch: str, base_branch: str
     else:
         args.append(branch)
     code, _stdout, _stderr = _run_git(args)
-    return code == 0
+    return code == 0, _stderr.strip()
 
 
 def _git_worktree_remove(repo_root: Path, path: Path) -> None:
