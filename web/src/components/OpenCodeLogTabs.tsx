@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
 
+import { MarkdownRenderer } from "./MarkdownRenderer";
 import { formatTitle } from "../lib/format";
 import { buildPartRows, isStructuredPart } from "../lib/opencodeParts";
 import type { OpenCodeLogViewProps } from "../lib/types";
@@ -52,9 +50,7 @@ export const OpenCodeLogTabs = ({
       <div className="log-tab-panel log-tab-panel-fill">
         {activeTab === "latest" && latestText && (
           <div className="log-markdown message-document">
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-              {latestText}
-            </ReactMarkdown>
+            <MarkdownRenderer>{latestText}</MarkdownRenderer>
           </div>
         )}
         {activeTab === "prompt" && prompt && (
@@ -79,9 +75,7 @@ export const OpenCodeLogTabs = ({
                     structuredTable
                   ) : part.text ? (
                     <div className="chat-bubble-text">
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-                        {part.text}
-                      </ReactMarkdown>
+                      <MarkdownRenderer>{part.text}</MarkdownRenderer>
                     </div>
                   ) : (
                     <pre className="log-box">{part.raw}</pre>

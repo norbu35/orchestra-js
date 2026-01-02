@@ -1,8 +1,6 @@
 import type { RefObject } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
 
+import { MarkdownRenderer } from "./MarkdownRenderer";
 import type { Task } from "../lib/types";
 
 type MessageThread = {
@@ -95,9 +93,7 @@ export const MessagesPanel = ({
               return (
                 <div key={thread.id} className="message-chunk message-live">
                   <div className="message-live-content">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-                      {thread.text}
-                    </ReactMarkdown>
+                    <MarkdownRenderer>{thread.text}</MarkdownRenderer>
                   </div>
                   <span className="typing-cursor" aria-hidden="true" />
                 </div>
@@ -105,9 +101,7 @@ export const MessagesPanel = ({
             }
             return (
               <div key={thread.id} className="message-chunk">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-                  {thread.text}
-                </ReactMarkdown>
+                <MarkdownRenderer>{thread.text}</MarkdownRenderer>
               </div>
             );
           })}
