@@ -1,3 +1,4 @@
+import React from "react";
 import { EVENT_TYPE_LABELS } from "./constants";
 import { formatLogEvent, formatStatusLabel, formatTitle } from "./format";
 import { tryParseJson } from "./jsonUtils";
@@ -71,7 +72,7 @@ export const renderValue = (value: unknown) => {
   return <span className="square-tag">Unknown</span>;
 };
 
-export const renderSystemLogMessage = (log: Log, options?: { showTaskBadge?: boolean }) => {
+export const renderSystemLogMessage = (log: Log, options?: { showTaskBadge?: boolean }): React.ReactElement => {
   const showTaskBadge = options?.showTaskBadge !== false;
   const parsedResult = tryParseJson(log.message);
   if (!parsedResult || !parsedResult.value || typeof parsedResult.value !== "object") {
@@ -132,7 +133,7 @@ export const renderSystemLogMessage = (log: Log, options?: { showTaskBadge?: boo
   );
 };
 
-export const renderAgentLogMessage = (log: Log) => {
+export const renderAgentLogMessage = (log: Log): React.ReactElement => {
   const parsedResult = tryParseJson(log.message);
   if (!parsedResult || !parsedResult.value || typeof parsedResult.value !== "object") {
     return <pre className="log-box">{log.message}</pre>;
@@ -225,7 +226,7 @@ export const renderAgentLogMessage = (log: Log) => {
   );
 };
 
-export const formatLiveMessage = (raw: string) => {
+export const formatLiveMessage = (raw: string): React.ReactElement => {
   const parsedResult = tryParseJson(raw);
   if (!parsedResult) {
     const text = raw.replace(/\\n/g, "\n");
@@ -253,6 +254,34 @@ export const formatLiveMessage = (raw: string) => {
         : { value: propsValue };
       if (prefix) props = { prefix, ...props };
       if (suffix) props = { ...props, suffix };
+
+      if (type === "session.updated") {
+        const sessionData = (props.session && typeof props.session === "object")
+          ? (props.session as Record<string, unknown>)
+          : props;
+        
+        return (
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span className="badge">Event</span>
+              <span className="badge" style={{ borderColor: "#34d399", color: "#34d399" }}>
+                Session Updated
+              </span>
+            </div>
+            <table className="table">
+              <tbody>
+                {Object.entries(sessionData).map(([key, value]) => (
+                  <tr key={key}>
+                    <td style={{ width: 160, color: "var(--muted)" }}>{key}</td>
+                    <td>{renderValue(value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
       const typeColor = type.includes("error")
         ? "#f87171"
         : type.includes("command")
