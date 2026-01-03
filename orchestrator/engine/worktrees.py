@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import logging
+import re
 import shlex
 import subprocess
 import shutil
@@ -8,6 +10,8 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from infra.store import Store
 
@@ -39,10 +43,17 @@ class MergeCheckResult:
 
 
 class WorktreeManager:
-    def __init__(self, project_root: Path, config: WorktreeConfig, store: Store | None = None) -> None:
+    def __init__(
+        self,
+        project_root: Path,
+        config: WorktreeConfig,
+        store: Store | None = None,
+        docs_dir: Path | None = None,
+    ) -> None:
         self.project_root = project_root
         self.config = config
         self.store = store
+        self.docs_dir = docs_dir
         self._lock = threading.Lock()
         self._initialized = False
 
@@ -117,6 +128,16 @@ class WorktreeManager:
                     path=str(directory),
                     error=str(exc),
                 )
+        try:
+            (mapped_docs / "changes").mkdir(parents=True, exist_ok=True)
+        except Exception as exc:
+            self._log(
+                "warn",
+                "worktree.dir.failed",
+                task_id,
+                path=str(mapped_docs / "changes"),
+                error=str(exc),
+            )
         self._log("info", "worktree.prepared", task_id, worktree_root=str(worktree_root))
         return TaskWorktree(worktree_root, mapped_workspace, mapped_tests, mapped_docs, mapped_workspace)
 
@@ -204,6 +225,9 @@ class WorktreeManager:
             _git_worktree_remove(repo_root, worktree_root)
             _git_branch_delete(repo_root, branch)
             self._log("info", "worktree.merged", task_id, base_branch=base_branch, branch=branch)
+            self._update_shared_docs_from_changes(task_id, repo_root)
+            self._update_openapi_from_fragments(task_id, repo_root)
+            self._update_config_from_fragments(task_id, repo_root)
             return True
 
     def commit_phase(self, task_id: str, phase: str, worktree_root: Path | None) -> bool:
@@ -216,6 +240,17 @@ class WorktreeManager:
         if not status:
             self._log("info", "worktree.no_changes", task_id, phase=phase)
             return True
+        blocked_openapi = _detect_openapi_output_edits(status)
+        if blocked_openapi:
+            self._log(
+                "error",
+                "worktree.commit.failed",
+                task_id,
+                phase=phase,
+                reason="direct edits to assembled OpenAPI spec are not allowed; use openapi/paths/<path>.yaml fragments",
+                blocked_paths=blocked_openapi,
+            )
+            return False
         if not _git_commit_all(worktree_root, _phase_commit_message(task_id, phase)):
             self._log("error", "worktree.commit.failed", task_id, phase=phase)
             return False
@@ -390,6 +425,449 @@ class WorktreeManager:
         if self.store:
             self.store.add_log_event(level, event, task_id, **fields)
 
+    def _update_shared_docs_from_changes(self, task_id: str, repo_root: Path) -> None:
+        docs_dir = self.docs_dir
+        if docs_dir is None:
+            docs_dir = repo_root / "docs"
+        try:
+            docs_dir = docs_dir.resolve()
+        except Exception:
+            docs_dir = Path(docs_dir)
+
+        try:
+            repo_root_resolved = repo_root.resolve()
+        except Exception:
+            repo_root_resolved = repo_root
+
+        if not str(docs_dir).startswith(str(repo_root_resolved)):
+            self._log(
+                "warn",
+                "docs.shared.update.skipped",
+                task_id,
+                reason="docs dir outside repo",
+                docs_dir=str(docs_dir),
+            )
+            return
+
+        changes_dir = docs_dir / "changes"
+        if not changes_dir.exists():
+            self._log(
+                "info",
+                "docs.shared.update.skipped",
+                task_id,
+                reason="no docs/changes directory",
+                changes_dir=str(changes_dir),
+            )
+            return
+
+        change_files = sorted(p for p in changes_dir.glob("*.md") if p.is_file())
+        if not change_files:
+            self._log(
+                "info",
+                "docs.shared.update.skipped",
+                task_id,
+                reason="no change files",
+                changes_dir=str(changes_dir),
+            )
+            return
+        entries_by_target: dict[Path, list[tuple[str, str]]] = {}
+        for path in change_files:
+            task_label = path.stem
+            try:
+                content = path.read_text(encoding="utf-8")
+            except Exception as exc:
+                self._log(
+                    "warn",
+                    "docs.shared.update.skipped",
+                    task_id,
+                    reason=f"failed to read {path.name}",
+                    error=str(exc),
+                )
+                return
+            content = content.strip()
+            if not content:
+                continue
+            sections = _split_doc_sections(content, repo_root, docs_dir)
+            if not sections:
+                sections = {repo_root / "README.md": content}
+            for target, body in sections.items():
+                if not body.strip():
+                    continue
+                entries_by_target.setdefault(target, []).append((task_label, body.strip()))
+
+        if not entries_by_target:
+            self._log(
+                "info",
+                "docs.shared.update.skipped",
+                task_id,
+                reason="all change files empty",
+                changes_dir=str(changes_dir),
+            )
+            return
+
+        updated_files: list[Path] = []
+        for target_path, entries in entries_by_target.items():
+            strategy = _shared_doc_strategy(target_path)
+            if strategy is None:
+                self._log(
+                    "info",
+                    "docs.shared.update.skipped",
+                    task_id,
+                    reason="no strategy for target",
+                    target=str(target_path),
+                )
+                continue
+            if not str(target_path.resolve()).startswith(str(repo_root_resolved)):
+                self._log(
+                    "warn",
+                    "docs.shared.update.skipped",
+                    task_id,
+                    reason="target outside repo",
+                    target=str(target_path),
+                )
+                continue
+            block = _render_doc_entries(entries)
+            if not block:
+                continue
+            if strategy == "assemble":
+                heading = "## Task Updates"
+                marker_label = "TASK-UPDATES"
+            else:
+                heading = "## Task Updates"
+                marker_label = "AUTO-UPDATES"
+            try:
+                updated = _write_doc_section(target_path, heading, marker_label, block)
+            except Exception as exc:
+                self._log(
+                    "error",
+                    "docs.shared.update.failed",
+                    task_id,
+                    reason="write failed",
+                    target=str(target_path),
+                    error=str(exc),
+                )
+                continue
+            if updated:
+                updated_files.append(target_path)
+                self._log(
+                    "info",
+                    "docs.shared.updated",
+                    task_id,
+                    target=str(target_path),
+                    change_count=len(entries),
+                )
+
+        if not updated_files:
+            self._log(
+                "info",
+                "docs.shared.update.skipped",
+                task_id,
+                reason="no updates applied",
+            )
+            return
+
+        if _git_status(repo_root):
+            if _git_commit_all(repo_root, "docs: update shared docs"):
+                self._log(
+                    "info",
+                    "docs.shared.updated",
+                    task_id,
+                    targets=[str(p) for p in updated_files],
+                )
+            else:
+                self._log(
+                    "error",
+                    "docs.shared.update.failed",
+                    task_id,
+                    reason="commit failed",
+                    targets=[str(p) for p in updated_files],
+                )
+
+    def _update_openapi_from_fragments(self, task_id: str, repo_root: Path) -> None:
+        base_dir = repo_root / "openapi"
+        base_path = base_dir / "base.yaml"
+        if not base_path.exists():
+            self._log(
+                "info",
+                "openapi.assemble.skipped",
+                task_id,
+                reason="base template missing",
+                base_path=str(base_path),
+            )
+            return
+
+        paths_dir = base_dir / "paths"
+        if not paths_dir.exists():
+            self._log(
+                "info",
+                "openapi.assemble.skipped",
+                task_id,
+                reason="paths directory missing",
+                paths_dir=str(paths_dir),
+            )
+            return
+
+        fragments = sorted(list(paths_dir.rglob("*.yml")) + list(paths_dir.rglob("*.yaml")))
+        if not fragments:
+            self._log(
+                "info",
+                "openapi.assemble.skipped",
+                task_id,
+                reason="no path fragments",
+                paths_dir=str(paths_dir),
+            )
+            return
+
+        try:
+            base_doc = yaml.safe_load(base_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            self._log(
+                "error",
+                "openapi.assemble.failed",
+                task_id,
+                reason="failed to read base template",
+                error=str(exc),
+                base_path=str(base_path),
+            )
+            return
+        if not isinstance(base_doc, dict):
+            self._log(
+                "error",
+                "openapi.assemble.failed",
+                task_id,
+                reason="base template is not a mapping",
+                base_path=str(base_path),
+            )
+            return
+
+        base_paths = base_doc.get("paths")
+        if base_paths is None:
+            base_paths = {}
+            base_doc["paths"] = base_paths
+        if not isinstance(base_paths, dict):
+            self._log(
+                "error",
+                "openapi.assemble.failed",
+                task_id,
+                reason="base template paths is not a mapping",
+                base_path=str(base_path),
+            )
+            return
+
+        conflicts: list[str] = []
+        merged_any = False
+        for fragment in fragments:
+            try:
+                payload = yaml.safe_load(fragment.read_text(encoding="utf-8"))
+            except Exception as exc:
+                self._log(
+                    "warn",
+                    "openapi.assemble.skipped",
+                    task_id,
+                    reason=f"failed to read fragment {fragment.name}",
+                    error=str(exc),
+                    fragment=str(fragment),
+                )
+                continue
+            if not isinstance(payload, dict):
+                self._log(
+                    "warn",
+                    "openapi.assemble.skipped",
+                    task_id,
+                    reason="fragment is not a mapping",
+                    fragment=str(fragment),
+                )
+                continue
+
+            rel = fragment.relative_to(paths_dir).with_suffix("")
+            path_key = "/" + rel.as_posix().lstrip("/")
+
+            current = base_paths.get(path_key)
+            if current is None:
+                current = {}
+                base_paths[path_key] = current
+            if not isinstance(current, dict):
+                conflicts.append(f"{path_key} (existing path not a mapping)")
+                continue
+
+            for method, operation in payload.items():
+                if not isinstance(method, str):
+                    continue
+                method_key = method.lower()
+                if method_key in current:
+                    conflicts.append(f"{path_key} {method_key}")
+                    continue
+                current[method_key] = operation
+                merged_any = True
+
+        if conflicts:
+            self._log(
+                "error",
+                "openapi.assemble.failed",
+                task_id,
+                reason="conflicting path methods",
+                conflicts=conflicts,
+            )
+            return
+
+        if not merged_any:
+            self._log(
+                "info",
+                "openapi.assemble.skipped",
+                task_id,
+                reason="no fragment changes applied",
+            )
+            return
+
+        sorted_paths = {k: base_paths[k] for k in sorted(base_paths.keys())}
+        base_doc["paths"] = sorted_paths
+
+        output_path = _resolve_openapi_output_path(repo_root, base_dir)
+        try:
+            output_path.write_text(
+                yaml.safe_dump(base_doc, sort_keys=False).rstrip() + "\n",
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            self._log(
+                "error",
+                "openapi.assemble.failed",
+                task_id,
+                reason="failed to write openapi spec",
+                error=str(exc),
+                output_path=str(output_path),
+            )
+            return
+
+        if _git_status(repo_root):
+            if _git_commit_all(repo_root, "api: assemble openapi"):
+                self._log(
+                    "info",
+                    "openapi.assemble.updated",
+                    task_id,
+                    output_path=str(output_path),
+                    fragment_count=len(fragments),
+                )
+            else:
+                self._log(
+                    "error",
+                    "openapi.assemble.failed",
+                    task_id,
+                    reason="commit failed",
+                    output_path=str(output_path),
+                )
+
+    def _update_config_from_fragments(self, task_id: str, repo_root: Path) -> None:
+        fragments_root = repo_root / "config" / "fragments"
+        if not fragments_root.exists():
+            self._log(
+                "info",
+                "config.assemble.skipped",
+                task_id,
+                reason="no config fragments directory",
+                fragments_root=str(fragments_root),
+            )
+            return
+
+        fragment_files = sorted(list(fragments_root.rglob("*.yml")) + list(fragments_root.rglob("*.yaml")) + list(fragments_root.rglob("*.json")))
+        if not fragment_files:
+            self._log(
+                "info",
+                "config.assemble.skipped",
+                task_id,
+                reason="no config fragments",
+                fragments_root=str(fragments_root),
+            )
+            return
+
+        targets: dict[Path, list[Path]] = {}
+        for fragment in fragment_files:
+            rel = fragment.relative_to(fragments_root)
+            target = repo_root / "config" / rel
+            targets.setdefault(target, []).append(fragment)
+
+        updated_targets: list[Path] = []
+        for target, fragments in targets.items():
+            base_doc, base_format = _load_structured_file(target)
+            if base_doc is None:
+                base_doc = {}
+            if not isinstance(base_doc, dict):
+                self._log(
+                    "error",
+                    "config.assemble.failed",
+                    task_id,
+                    reason="base config is not a mapping",
+                    target=str(target),
+                )
+                continue
+            conflicts: list[str] = []
+            merged_any = False
+            for fragment in fragments:
+                frag_doc, _fmt = _load_structured_file(fragment)
+                if frag_doc is None:
+                    continue
+                if not isinstance(frag_doc, dict):
+                    self._log(
+                        "warn",
+                        "config.assemble.skipped",
+                        task_id,
+                        reason="fragment not a mapping",
+                        fragment=str(fragment),
+                        target=str(target),
+                    )
+                    continue
+                if _merge_mapping(base_doc, frag_doc, conflicts):
+                    merged_any = True
+            if conflicts:
+                self._log(
+                    "error",
+                    "config.assemble.failed",
+                    task_id,
+                    reason="conflicting config keys",
+                    conflicts=conflicts,
+                    target=str(target),
+                )
+                continue
+            if not merged_any:
+                self._log(
+                    "info",
+                    "config.assemble.skipped",
+                    task_id,
+                    reason="no config changes applied",
+                    target=str(target),
+                )
+                continue
+            if not _write_structured_file(target, base_doc, base_format or _format_from_path(target)):
+                self._log(
+                    "error",
+                    "config.assemble.failed",
+                    task_id,
+                    reason="failed to write config",
+                    target=str(target),
+                )
+                continue
+            updated_targets.append(target)
+
+        if not updated_targets:
+            return
+
+        if _git_status(repo_root):
+            if _git_commit_all(repo_root, "config: merge fragments"):
+                self._log(
+                    "info",
+                    "config.assemble.updated",
+                    task_id,
+                    targets=[str(p) for p in updated_targets],
+                )
+            else:
+                self._log(
+                    "error",
+                    "config.assemble.failed",
+                    task_id,
+                    reason="commit failed",
+                    targets=[str(p) for p in updated_targets],
+                )
+
 
 def _task_branch(task_id: str) -> str:
     return f"task/{task_id}"
@@ -537,6 +1015,33 @@ def _git_status(repo_root: Path) -> list[str]:
     return [line.rstrip() for line in stdout.splitlines() if line.strip()]
 
 
+def _extract_status_paths(status_lines: list[str]) -> list[str]:
+    paths: list[str] = []
+    for line in status_lines:
+        if len(line) < 4:
+            continue
+        path = line[3:]
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1].strip()
+        paths.append(path)
+    return paths
+
+
+def _detect_openapi_output_edits(status_lines: list[str]) -> list[str]:
+    output_paths = {
+        "openapi.yaml",
+        "openapi.yml",
+        "openapi/openapi.yaml",
+        "openapi/openapi.yml",
+    }
+    blocked: list[str] = []
+    for path in _extract_status_paths(status_lines):
+        normalized = path.replace("\\", "/").lstrip("./")
+        if normalized in output_paths:
+            blocked.append(normalized)
+    return blocked
+
+
 def _git_unmerged_files(repo_root: Path) -> list[str]:
     conflicts = []
     for line in _git_status(repo_root):
@@ -551,6 +1056,185 @@ def _git_unmerged_files(repo_root: Path) -> list[str]:
 
 def _format_command(args: list[str]) -> str:
     return " ".join(shlex.quote(arg) for arg in args)
+
+
+def _shared_doc_strategy(path: Path) -> str | None:
+    name = path.name.lower()
+    if name.startswith("readme"):
+        return "assemble"
+    if "changelog" in name or "history" in name or "release" in name:
+        return "sectioned"
+    if path.suffix.lower() in {".md", ".mdx", ".txt"}:
+        return "sectioned"
+    return None
+
+
+def _render_doc_entries(entries: list[tuple[str, str]]) -> str:
+    parts: list[str] = []
+    for task_id, content in entries:
+        text = content.strip()
+        if not text:
+            continue
+        parts.append(f"### {task_id}\n\n{text}")
+    return "\n\n".join(parts)
+
+
+def _split_doc_sections(content: str, repo_root: Path, docs_dir: Path) -> dict[Path, str]:
+    heading_re = re.compile(r"^#{1,6}\\s+(.+?)\\s*$")
+    lines = content.splitlines()
+    sections: list[tuple[Path, list[str]]] = []
+    default_lines: list[str] = []
+    current_target: Path | None = None
+    current_lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal current_target, current_lines
+        if current_target is not None:
+            sections.append((current_target, current_lines))
+            current_target = None
+            current_lines = []
+
+    for line in lines:
+        match = heading_re.match(line)
+        if match:
+            label = match.group(1).strip()
+            target = _resolve_doc_target(label, repo_root, docs_dir)
+            if target is not None:
+                flush()
+                current_target = target
+                current_lines = []
+                continue
+        if current_target is None:
+            default_lines.append(line)
+        else:
+            current_lines.append(line)
+
+    flush()
+
+    result: dict[Path, str] = {}
+    for target, body_lines in sections:
+        body = "\n".join(body_lines).strip()
+        if body:
+            result[target] = body
+
+    default_body = "\n".join(default_lines).strip()
+    if default_body:
+        result.setdefault(repo_root / "README.md", default_body)
+
+    return result
+
+
+def _resolve_doc_target(label: str, repo_root: Path, docs_dir: Path) -> Path | None:
+    cleaned = label.strip().strip(":")
+    if not cleaned:
+        return None
+    lower = cleaned.lower()
+    if "/" in cleaned or cleaned.endswith((".md", ".mdx", ".txt")):
+        return repo_root / cleaned
+    if lower in {"readme", "readme.md"}:
+        return repo_root / "README.md"
+    if lower in {"changelog", "changelog.md", "history", "history.md", "releases", "release notes", "release-notes"}:
+        for candidate in [
+            docs_dir / "CHANGELOG.md",
+            repo_root / "CHANGELOG.md",
+            docs_dir / "HISTORY.md",
+            repo_root / "HISTORY.md",
+            docs_dir / "RELEASES.md",
+            repo_root / "RELEASES.md",
+        ]:
+            if candidate.exists():
+                return candidate
+        return docs_dir / "CHANGELOG.md"
+    if lower in {"index", "docs index", "docs/index.md", "documentation index"}:
+        return docs_dir / "index.md"
+    return None
+
+
+def _write_doc_section(path: Path, heading: str, marker_label: str, block: str) -> bool:
+    marker_start = f"<!-- ORCHESTRA:BEGIN {marker_label} -->"
+    marker_end = f"<!-- ORCHESTRA:END {marker_label} -->"
+    new_section = f"{heading}\n{marker_start}\n{block}\n{marker_end}"
+
+    try:
+        original = path.read_text(encoding="utf-8") if path.exists() else ""
+    except Exception:
+        original = ""
+
+    if marker_start in original and marker_end in original:
+        before, rest = original.split(marker_start, 1)
+        _middle, after = rest.split(marker_end, 1)
+        updated = f"{before}{new_section}{after}"
+    else:
+        separator = "\n\n" if original.strip() else ""
+        updated = f"{original.rstrip()}{separator}{new_section}\n"
+
+    if updated == original:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(updated, encoding="utf-8")
+    return True
+
+
+def _resolve_openapi_output_path(repo_root: Path, base_dir: Path) -> Path:
+    for candidate in [repo_root / "openapi.yaml", repo_root / "openapi.yml"]:
+        if candidate.exists():
+            return candidate
+    return base_dir / "openapi.yaml"
+
+
+def _format_from_path(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        return "json"
+    return "yaml"
+
+
+def _load_structured_file(path: Path) -> tuple[Any | None, str | None]:
+    if not path.exists():
+        return None, None
+    fmt = _format_from_path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except Exception:
+        return None, fmt
+    try:
+        if fmt == "json":
+            return json.loads(text), fmt
+        return yaml.safe_load(text), fmt
+    except Exception:
+        return None, fmt
+
+
+def _write_structured_file(path: Path, data: Any, fmt: str) -> bool:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if fmt == "json":
+            payload = json.dumps(data, indent=2, ensure_ascii=True, sort_keys=True)
+        else:
+            payload = yaml.safe_dump(data, sort_keys=False).rstrip() + "\n"
+        path.write_text(payload, encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
+def _merge_mapping(base: dict[str, Any], fragment: dict[str, Any], conflicts: list[str], prefix: str = "") -> bool:
+    merged = False
+    for key, value in fragment.items():
+        path = f"{prefix}{key}" if not prefix else f"{prefix}.{key}"
+        if key not in base:
+            base[key] = value
+            merged = True
+            continue
+        current = base[key]
+        if isinstance(current, dict) and isinstance(value, dict):
+            if _merge_mapping(current, value, conflicts, path):
+                merged = True
+            continue
+        if current == value:
+            continue
+        conflicts.append(path)
+    return merged
 
 
 def _phase_commit_message(task_id: str, phase: str) -> str:

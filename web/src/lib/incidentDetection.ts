@@ -290,7 +290,13 @@ export const buildTaskTimeline = (
     "worktree.phase.committed",
     "worktree.commit.failed",
     "worktree.commit.skipped",
-    "worktree.no_changes"
+    "worktree.no_changes",
+    "openapi.assemble.failed",
+    "openapi.assemble.updated",
+    "openapi.assemble.skipped",
+    "config.assemble.failed",
+    "config.assemble.updated",
+    "config.assemble.skipped"
   ]);
 
   const derivePhase = (event: string, parsed: Record<string, unknown>) => {
@@ -367,6 +373,18 @@ export const buildTaskTimeline = (
         return reason ? `Commit skipped: ${reason}` : "Commit skipped.";
       case "worktree.no_changes":
         return "No changes to commit.";
+      case "openapi.assemble.failed":
+        return reason ? `OpenAPI assembly failed: ${reason}` : "OpenAPI assembly failed.";
+      case "openapi.assemble.updated":
+        return "OpenAPI assembled.";
+      case "openapi.assemble.skipped":
+        return reason ? `OpenAPI assembly skipped: ${reason}` : "OpenAPI assembly skipped.";
+      case "config.assemble.failed":
+        return reason ? `Config assembly failed: ${reason}` : "Config assembly failed.";
+      case "config.assemble.updated":
+        return "Config assembled.";
+      case "config.assemble.skipped":
+        return reason ? `Config assembly skipped: ${reason}` : "Config assembly skipped.";
       case "tool.command.result": {
         const commandSnippet = command ? truncate(command) : "command";
         const exitLabel = exitCode !== null && !Number.isNaN(exitCode)

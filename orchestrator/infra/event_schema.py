@@ -129,4 +129,19 @@ EVENT_NAMES = {
 
     # Tool command events
     "tool.command.result",
+
+    # Docs assembly events
+    "docs.shared.updated",
+    "docs.shared.update.failed",
+    "docs.shared.update.skipped",
+
+    # OpenAPI assembly events
+    "openapi.assemble.updated",
+    "openapi.assemble.failed",
+    "openapi.assemble.skipped",
+
+    # Config assembly events
+    "config.assemble.updated",
+    "config.assemble.failed",
+    "config.assemble.skipped",
 }

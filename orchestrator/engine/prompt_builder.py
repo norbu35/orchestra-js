@@ -60,6 +60,32 @@ class PromptBuilder:
             )
         if phase == Phase.REVIEW:
             extra_parts.append(review_context(workspace_dir))
+        if phase in {Phase.IMPLEMENT, Phase.PATCH}:
+            extra_parts.append(
+                "\n".join([
+                    "OpenAPI update policy:",
+                    "- Do not edit openapi.yaml or openapi.yml directly.",
+                    "- Add path fragments under openapi/paths/<path>.yaml (example: openapi/paths/users/{id}.yaml for /users/{id}).",
+                    "- Each fragment file should map HTTP methods to operations (get/post/etc).",
+                    "- Ensure openapi/base.yaml exists with openapi/info/paths; create it if missing.",
+                ])
+            )
+        if phase == Phase.DOCS:
+            task_id = str(task.get("id") or "TASK")
+            changes_path = (docs_dir / "changes" / f"{task_id}.md").as_posix()
+            extra_parts.append(
+                "\n".join([
+                    "Documentation output instructions:",
+                    f"- Write documentation updates to {changes_path}.",
+                    "- Do not edit README.md directly; README is assembled automatically.",
+                    "- If targeting a shared doc, add a section heading with the target file path:",
+                    "  - # README.md",
+                    "  - # CHANGELOG.md",
+                    "  - # docs/index.md",
+                    "- Content without a target heading defaults to README updates.",
+                    "- Keep entries concise and task-scoped.",
+                ])
+            )
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
         return build_prompt(
             phase,

@@ -125,6 +125,7 @@ worktree_manager = WorktreeManager(
     config.project_root,
     worktree_config,
     store=store,
+    docs_dir=config.docs_dir,
 )
 scheduler = Scheduler(
     store,
