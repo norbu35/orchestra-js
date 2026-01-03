@@ -127,7 +127,7 @@ export const ActivityStreamPanel = ({
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <span className="badge">{event.kind}</span>
               <span className="badge">{eventLabel}</span>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>{formatTimestamp(event.ts)}</span>
+              <span className="timestamp">{formatTimestamp(event.ts)}</span>
               <span style={{ color: "var(--muted)", fontSize: 12 }}>Task: {event.task}</span>
             </div>
             <div style={{ fontFamily: "\"IBM Plex Mono\", monospace", fontSize: 12 }}>
@@ -146,7 +146,7 @@ export const ActivityStreamPanel = ({
             if (next) {
               requestAnimationFrame(() => {
                 if (liveFeedRef.current) {
-                  liveFeedRef.current.scrollTop = liveFeedRef.current.scrollHeight;
+                  liveFeedRef.current.scrollTop = 0;
                 }
               });
             }

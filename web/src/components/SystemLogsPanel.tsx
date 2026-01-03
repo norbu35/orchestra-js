@@ -1,4 +1,6 @@
 import React from "react";
+import { Badge } from "./Badge";
+import { IconInfo, IconAlertTriangle, IconX } from "../lib/icons";
 import { formatTimestamp, formatTitle } from "../lib/format";
 import type { Log } from "../lib/types";
 
@@ -15,6 +17,7 @@ type SystemLogsPanelProps = {
   renderSystemLogMessage: (log: Log, options?: { showTaskBadge?: boolean }) => React.ReactElement;
   onExport: () => void;
   onTaskClick: (taskId: string) => void;
+  highlightedLogRef?: string | null;
 };
 
 export const SystemLogsPanel = ({
@@ -29,7 +32,8 @@ export const SystemLogsPanel = ({
   setOnlyAlerts,
   renderSystemLogMessage,
   onExport,
-  onTaskClick
+  onTaskClick,
+  highlightedLogRef
 }: SystemLogsPanelProps) => (
   <section className="panel" id="system-logs">
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -82,20 +86,33 @@ export const SystemLogsPanel = ({
         )}
         {filteredLogs.slice(0, logLimit).map((l) => {
           const level = (l.level || "info").toLowerCase();
-          const levelColor =
-            level.includes("error")
-              ? "#f87171"
-              : level.includes("warn")
-              ? "#fbbf24"
-              : "#38bdf8";
+          const isHighlighted = highlightedLogRef === `system-${l.id}`;
+          
+          let variant: "default" | "success" | "warning" | "error" | "info" = "default";
+          let Icon = IconInfo;
+
+          if (level.includes("error")) {
+             variant = "error";
+             Icon = IconX;
+          } else if (level.includes("warn")) {
+             variant = "warning";
+             Icon = IconAlertTriangle;
+          } else {
+             variant = "info";
+          }
+
           return (
-            <div key={l.id} className="system-log-row">
+            <div
+              key={l.id}
+              id={`system-log-${l.id}`}
+              className={`system-log-row ${isHighlighted ? "log-highlight" : ""}`}
+            >
               <div className="system-log-meta">
                 <div className="system-log-time">{formatTimestamp(l.ts)}</div>
                 <div className="system-log-pills">
-                  <span className="badge" style={{ borderColor: levelColor, color: levelColor }}>
+                  <Badge variant={variant} icon={<Icon />}>
                     {formatTitle(l.level || "info")}
-                  </span>
+                  </Badge>
                   {l.task_id && (
                     <a
                       href="#"

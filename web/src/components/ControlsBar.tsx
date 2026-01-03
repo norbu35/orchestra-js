@@ -1,6 +1,6 @@
 type ControlsBarProps = {
-  view: "overview" | "activity";
-  setView: (view: "overview" | "activity") => void;
+  view: "overview" | "activity" | "logs" | "messages";
+  setView: (view: "overview" | "activity" | "logs" | "messages") => void;
   status: string;
   toggleRun: () => void;
   pause: () => void;
@@ -31,17 +31,39 @@ export const ControlsBar = ({
       >
         Activity
       </button>
+      <button
+        className={view === "messages" ? "active" : undefined}
+        onClick={() => setView("messages")}
+      >
+        Messages
+      </button>
+      <button
+        className={view === "logs" ? "active" : undefined}
+        onClick={() => setView("logs")}
+      >
+        Logs
+      </button>
     </div>
     {view === "activity" && (
       <div className="page-nav">
+        <button className="chip" type="button" onClick={() => scrollToSection("incidents")}>
+          Incidents
+        </button>
+        <button className="chip" type="button" onClick={() => scrollToSection("activity-stream")}>
+          Activity Stream
+        </button>
+      </div>
+    )}
+    {view === "logs" && (
+      <div className="page-nav">
+        <button className="chip" type="button" onClick={() => scrollToSection("timeline-view")}>
+          Timeline
+        </button>
         <button className="chip" type="button" onClick={() => scrollToSection("system-logs")}>
           System Logs
         </button>
         <button className="chip" type="button" onClick={() => scrollToSection("agent-logs")}>
           Agent Logs
-        </button>
-        <button className="chip" type="button" onClick={() => scrollToSection("activity-stream")}>
-          Activity Stream
         </button>
       </div>
     )}

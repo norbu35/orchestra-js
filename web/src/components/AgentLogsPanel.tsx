@@ -2,6 +2,8 @@ import type { RefObject } from "react";
 import React, { Fragment } from "react";
 import { useState, useCallback } from "react";
 
+import { Badge } from "./Badge";
+import { IconTerminal, IconAlertTriangle, IconClock, IconX, IconCheck } from "../lib/icons";
 import { formatTimestamp } from "../lib/format";
 import type { Log } from "../lib/types";
 import {
@@ -44,6 +46,7 @@ type AgentLogsPanelProps = {
   onTaskClick: (taskId: string) => void;
   showAdvanced: boolean;
   setShowAdvanced: (value: boolean) => void;
+  highlightedLogRef?: string | null;
 };
 
 export const AgentLogsPanel = ({
@@ -71,7 +74,8 @@ export const AgentLogsPanel = ({
   onExport,
   onTaskClick,
   showAdvanced,
-  setShowAdvanced
+  setShowAdvanced,
+  highlightedLogRef
 }: AgentLogsPanelProps) => (
   <section className="panel agent-logs-panel" id="agent-logs">
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -138,8 +142,8 @@ export const AgentLogsPanel = ({
       onScroll={() => {
         const node = agentLogsRef.current;
         if (!node) return;
-        const atBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 40;
-        setFollowAgentLogs(atBottom);
+        const atTop = node.scrollTop < 40;
+        setFollowAgentLogs(atTop);
       }}
     >
       <table className="table agent-logs-table">
@@ -158,9 +162,13 @@ export const AgentLogsPanel = ({
           {orderedAgentLogs.map((l) => {
             const tokenMeta = getAgentLogTokenSummary(l);
             const logMeta = getAgentLogMetadata(l);
+            const isHighlighted = highlightedLogRef === `agent-${l.id}`;
             return (
               <Fragment key={l.id}>
-                <tr className="agent-log-meta">
+                <tr
+                  className={`agent-log-meta ${isHighlighted ? "log-highlight" : ""}`}
+                  id={`agent-log-${l.id}`}
+                >
                   <td>{formatTimestamp(l.ts)}</td>
                   <td>
                     {l.task_id ? (
@@ -186,10 +194,10 @@ export const AgentLogsPanel = ({
                       {tokenMeta ? (
                         <div className="token-pills">
                           {tokenMeta.input !== null && (
-                            <span className="badge token-badge">In {String(tokenMeta.input)}</span>
+                            <Badge variant="info" icon={<IconTerminal />}>In {String(tokenMeta.input)}</Badge>
                           )}
                           {tokenMeta.output !== null && (
-                            <span className="badge token-badge">Out {String(tokenMeta.output)}</span>
+                            <Badge variant="success" icon={<IconTerminal />}>Out {String(tokenMeta.output)}</Badge>
                           )}
                         </div>
                       ) : (
@@ -204,22 +212,24 @@ export const AgentLogsPanel = ({
                   )}
                   {showAdvanced && (
                     <td className="agent-log-meta-detail">
-                      {logMeta.errorCategory.label !== "-" && (
-                        <span className={`badge error-category-badge ${logMeta.errorCategory.className}`}>
-                          {logMeta.errorCategory.label}
-                        </span>
-                      )}
-                      {logMeta.retryable.label !== "-" && (
-                        <span className={`badge retryable-badge ${logMeta.retryable.className}`}>
-                          {logMeta.retryable.label}
-                        </span>
-                      )}
-                      {logMeta.isTimeout && (
-                        <span className="badge timeout-badge">Timeout</span>
-                      )}
-                      {l.attempt && (
-                        <span className="badge attempt-badge">Attempt {l.attempt}</span>
-                      )}
+                      <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                        {logMeta.errorCategory.label !== "-" && (
+                          <Badge variant="error" icon={<IconAlertTriangle />}>
+                            {logMeta.errorCategory.label}
+                          </Badge>
+                        )}
+                        {logMeta.retryable.label !== "-" && (
+                          <Badge variant={logMeta.retryable.label === "Retryable" ? "success" : "error"}>
+                            {logMeta.retryable.label}
+                          </Badge>
+                        )}
+                        {logMeta.isTimeout && (
+                          <Badge variant="error" icon={<IconClock />}>Timeout</Badge>
+                        )}
+                        {l.attempt && (
+                          <Badge variant="warning">Attempt {l.attempt}</Badge>
+                        )}
+                      </div>
                     </td>
                   )}
                   {showAdvanced && (
@@ -228,7 +238,7 @@ export const AgentLogsPanel = ({
                     </td>
                   )}
                 </tr>
-                <tr className="agent-log-body">
+                <tr className={`agent-log-body ${isHighlighted ? "log-highlight" : ""}`}>
                   <td colSpan={showAdvanced ? 6 : 4} className="agent-log-body-cell">
                     <div className="agent-log-body-label">Message</div>
                     <div className="agent-log-body-divider" aria-hidden="true" />
@@ -248,7 +258,7 @@ export const AgentLogsPanel = ({
           setFollowAgentLogs((prev) => {
             const next = !prev;
             if (next && agentLogsRef.current) {
-              agentLogsRef.current.scrollTop = agentLogsRef.current.scrollHeight;
+              agentLogsRef.current.scrollTop = 0;
             }
             return next;
           });

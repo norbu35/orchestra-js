@@ -4,7 +4,8 @@ import { useEffect } from "react";
 export const useAutoScroll = (
   ref: RefObject<HTMLElement | null>,
   deps: unknown[],
-  enabled: boolean
+  enabled: boolean,
+  direction: "top" | "bottom" = "bottom"
 ) => {
   useEffect(() => {
     if (!enabled) return;
@@ -13,12 +14,14 @@ export const useAutoScroll = (
     
     const threshold = 100;
     const isNearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < threshold;
-    
-    if (isNearBottom) {
-      node.scrollTo({
-        top: node.scrollHeight,
-        behavior: 'smooth'
-      });
+    const isNearTop = node.scrollTop < threshold;
+
+    if (direction === "bottom" && isNearBottom) {
+      node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
+    }
+
+    if (direction === "top" && isNearTop) {
+      node.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [enabled, ref, ...deps]);
 };

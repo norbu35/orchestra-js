@@ -41,7 +41,7 @@ import { TimelineView } from "./components/TimelineView";
 import { GlobalSearch } from "./components/GlobalSearch";
 
 export default function App() {
-  const [view, setView] = useState<"overview" | "activity">("overview");
+  const [view, setView] = useState<"overview" | "activity" | "logs" | "messages">("overview");
   const [error, setError] = useState<string | null>(null);
   const [errorSource, setErrorSource] = useState<"poll" | "action" | null>(null);
   const { events: opencodeEvents, connected: streamConnected, clearEvents: clearStream } = useOpencodeStream();
@@ -96,6 +96,8 @@ export default function App() {
   const [globalSearchResults, setGlobalSearchResults] = useState<GlobalSearchResult[]>([]);
   const [selectedTimelineTask, setSelectedTimelineTask] = useState<string | null>(null);
   const [timelineEvents, setTimelineEvents] = useState<TaskTimelineEvent[]>([]);
+  const [highlightedTimelineEventId, setHighlightedTimelineEventId] = useState<string | null>(null);
+  const [highlightedLogRef, setHighlightedLogRef] = useState<string | null>(null);
   const [showNotifications, setShowNotifications] = useState(true);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>("default");
 
@@ -207,12 +209,38 @@ export default function App() {
   }
 
   const viewLogsForTask = (taskId: string) => {
-    setView("activity");
+    setView("logs");
     setAgentLogFilter(taskId);
     setOnlyAlerts(false);
     requestAnimationFrame(() => {
       document.getElementById("agent-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  };
+
+  const jumpToLog = (logRef: string, taskId?: string | null) => {
+    const [source, ...rest] = logRef.split("-");
+    const id = rest.join("-");
+    setView("logs");
+    setOnlyAlerts(false);
+    setHighlightedLogRef(null);
+    requestAnimationFrame(() => setHighlightedLogRef(logRef));
+    if (source === "system") {
+      setLogFilter(taskId || "");
+      setLogLimit((prev) => Math.max(prev, 200));
+      requestAnimationFrame(() => {
+        document.getElementById("system-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById(`system-log-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return;
+    }
+    if (source === "agent") {
+      setAgentLogFilter(taskId || "");
+      setAgentLogLimit((prev) => Math.max(prev, 200));
+      requestAnimationFrame(() => {
+        document.getElementById("agent-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById(`agent-log-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
   };
 
   const scrollToSection = (id: string) => {
@@ -581,6 +609,28 @@ export default function App() {
     }
   }, [logs]);
 
+  const blockedEventIdByTask = useMemo(() => {
+    const map: Record<string, string> = {};
+    const blockedEvents = new Set([
+      "task.blocked",
+      "worktree.merge.failed",
+      "worktree.merge.preflight.failed",
+      "phase.max_attempts_exceeded",
+      "phase.failed"
+    ]);
+    for (const log of logs) {
+      if (!log.task_id) continue;
+      const parsed = tryParseJson(log.message)?.value;
+      if (!parsed || typeof parsed !== "object") continue;
+      const event = typeof (parsed as any).event === "string" ? (parsed as any).event : "";
+      if (!event || !blockedEvents.has(event)) continue;
+      if (!map[log.task_id]) {
+        map[log.task_id] = `system-${log.id}`;
+      }
+    }
+    return map;
+  }, [logs]);
+
   const filteredLogs = useMemo(() => {
     const needle = logFilter.trim().toLowerCase();
     let base = onlyAlerts
@@ -688,7 +738,7 @@ export default function App() {
   }, [agentLogs, agentLogFilter, onlyAlerts, agentLogMetaMap, agentTypeFilters, agentNameFilters, agentModelFilters]);
 
   const orderedAgentLogs = useMemo(
-    () => [...filteredAgentLogs].slice(0, agentLogLimit).reverse(),
+    () => [...filteredAgentLogs].slice(0, agentLogLimit),
     [filteredAgentLogs, agentLogLimit]
   );
 
@@ -735,9 +785,9 @@ export default function App() {
     });
   }, [tasks, agentLogs]);
 
-  useAutoScroll(liveFeedRef, [filteredLiveEvents.length], followFeed);
+  useAutoScroll(liveFeedRef, [filteredLiveEvents.length], followFeed, "top");
   useAutoScroll(messageFeedRef, [messageThreads.length], followMessages);
-  useAutoScroll(agentLogsRef, [orderedAgentLogs.length], followAgentLogs);
+  useAutoScroll(agentLogsRef, [orderedAgentLogs.length], followAgentLogs, "top");
 
   useEffect(() => {
     if ("Notification" in window) {
@@ -782,6 +832,22 @@ export default function App() {
     exportIncidentReport(incidents, logs, agentLogs);
   };
 
+  useEffect(() => {
+    if (!highlightedLogRef) return;
+    const timer = window.setTimeout(() => {
+      setHighlightedLogRef(null);
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedLogRef]);
+
+  useEffect(() => {
+    if (!highlightedTimelineEventId) return;
+    const timer = window.setTimeout(() => {
+      setHighlightedTimelineEventId(null);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [highlightedTimelineEventId]);
+
   const handleAcknowledgeIncident = (incidentId: string) => {
     setIncidents(prev => prev.map(i =>
       i.id === incidentId ? { ...i, acknowledged: true } : i
@@ -796,36 +862,49 @@ export default function App() {
 
   const handleTaskClick = (taskId: string) => {
     setAgentLogFilter(taskId);
-    setView("activity");
+    setView("logs");
     requestAnimationFrame(() => {
       document.getElementById("agent-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
-  const handleViewTimeline = (taskId: string) => {
+  const handleViewTimeline = (taskId: string, highlightEventId?: string | null) => {
     const events = buildTaskTimeline(taskId, logs, agentLogs, opencodeEvents);
-    const task = tasks.find(t => t.id === taskId);
+    const highlight = highlightEventId && events.some((e) => e.id === highlightEventId)
+      ? highlightEventId
+      : null;
     setTimelineEvents(events);
     setSelectedTimelineTask(taskId);
-    setView("activity");
+    setHighlightedTimelineEventId(null);
+    if (highlight) {
+      requestAnimationFrame(() => setHighlightedTimelineEventId(highlight));
+    }
+    setView("logs");
     requestAnimationFrame(() => {
       document.getElementById("timeline-view")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
+  const handleViewBlockedDetails = (taskId: string) => {
+    const highlight = blockedEventIdByTask[taskId] || null;
+    handleViewTimeline(taskId, highlight);
+  };
+
   const handleNavigateToEvent = (eventId: string) => {
-    const [source, id] = eventId.split("-");
+    const [source, ...rest] = eventId.split("-");
+    const id = rest.join("-");
 
     if (source === "system") {
       const log = logs.find(l => l.id.toString() === id);
-      if (log && log.task_id) {
-        handleTaskClick(log.task_id);
-      }
+      jumpToLog(eventId, log?.task_id || null);
     } else if (source === "agent") {
       const log = agentLogs.find(l => l.id.toString() === id);
-      if (log && log.task_id) {
-        handleTaskClick(log.task_id);
-      }
+      jumpToLog(eventId, log?.task_id || null);
+    } else if (source === "opencode") {
+    setView("logs");
+      requestAnimationFrame(() => {
+        document.getElementById("activity-stream")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     }
   };
 
@@ -921,6 +1000,8 @@ export default function App() {
           retryTask={retryTask}
           viewLogsForTask={viewLogsForTask}
           viewTimelineForTask={handleViewTimeline}
+          viewBlockedDetails={handleViewBlockedDetails}
+          blockedEventIdByTask={blockedEventIdByTask}
         />
       )}
 
@@ -933,19 +1014,42 @@ export default function App() {
             onNavigateToEvent={handleNavigateToEvent}
             onFilterByTask={handleTaskClick}
           />
-          <MessagesPanel
+          <ActivityStreamPanel
             streamConnected={streamConnected}
-            messageThreads={messageThreads}
-            runningTasks={runningTasks}
-            messageTaskTab={messageTaskTab}
-            setMessageTaskTab={setMessageTaskTab}
-            messageTaskCounts={messageTaskCounts}
-            formatTaskTabLabel={formatTaskTabLabel}
+            pollHealthy={pollHealthy}
+            activitySummary={activitySummary}
+            feedFilter={feedFilter}
+            setFeedFilter={setFeedFilter}
+            feedFilters={feedFilters}
+            setFeedFilters={setFeedFilters}
+            feedCounts={feedCounts}
+            setAllFeedFilters={setAllFeedFilters}
+            setOpenCodeOnlyFilters={setOpenCodeOnlyFilters}
             clearStream={clearStream}
-            messageFeedRef={messageFeedRef}
-            followMessages={followMessages}
-            setFollowMessages={setFollowMessages}
+            filteredLiveEvents={filteredLiveEvents}
+            liveFeedRef={liveFeedRef}
+            followFeed={followFeed}
+            setFollowFeed={setFollowFeed}
+            formatLiveMessage={formatLiveMessage}
           />
+        </>
+      )}
+
+      {view === "logs" && (
+        <>
+          {selectedTimelineTask && (
+            <TimelineView
+              taskId={selectedTimelineTask}
+              taskTitle={tasks.find(t => t.id === selectedTimelineTask)?.payload?.title || "Unknown"}
+              events={timelineEvents}
+              onClose={() => {
+                setSelectedTimelineTask(null);
+                setHighlightedTimelineEventId(null);
+              }}
+              onJumpToLog={jumpToLog}
+              highlightedEventId={highlightedTimelineEventId}
+            />
+          )}
           <SystemLogsPanel
             filteredLogs={filteredLogs}
             logLimit={logLimit}
@@ -959,6 +1063,7 @@ export default function App() {
             renderSystemLogMessage={renderSystemLogMessage}
             onExport={handleExportSystemLogs}
             onTaskClick={handleTaskClick}
+            highlightedLogRef={highlightedLogRef}
           />
           <AgentLogsPanel
             agentLogFilter={agentLogFilter}
@@ -986,34 +1091,25 @@ export default function App() {
             onTaskClick={handleTaskClick}
             showAdvanced={showAdvancedLogs}
             setShowAdvanced={setShowAdvancedLogs}
+            highlightedLogRef={highlightedLogRef}
           />
-          <ActivityStreamPanel
-            streamConnected={streamConnected}
-            pollHealthy={pollHealthy}
-            activitySummary={activitySummary}
-            feedFilter={feedFilter}
-            setFeedFilter={setFeedFilter}
-            feedFilters={feedFilters}
-            setFeedFilters={setFeedFilters}
-            feedCounts={feedCounts}
-            setAllFeedFilters={setAllFeedFilters}
-            setOpenCodeOnlyFilters={setOpenCodeOnlyFilters}
-            clearStream={clearStream}
-            filteredLiveEvents={filteredLiveEvents}
-            liveFeedRef={liveFeedRef}
-            followFeed={followFeed}
-            setFollowFeed={setFollowFeed}
-            formatLiveMessage={formatLiveMessage}
-          />
-          {selectedTimelineTask && (
-            <TimelineView
-              taskId={selectedTimelineTask}
-              taskTitle={tasks.find(t => t.id === selectedTimelineTask)?.payload?.title || "Unknown"}
-              events={timelineEvents}
-              onClose={() => setSelectedTimelineTask(null)}
-            />
-          )}
         </>
+      )}
+
+      {view === "messages" && (
+        <MessagesPanel
+          streamConnected={streamConnected}
+          messageThreads={messageThreads}
+          runningTasks={runningTasks}
+          messageTaskTab={messageTaskTab}
+          setMessageTaskTab={setMessageTaskTab}
+          messageTaskCounts={messageTaskCounts}
+          formatTaskTabLabel={formatTaskTabLabel}
+          clearStream={clearStream}
+          messageFeedRef={messageFeedRef}
+          followMessages={followMessages}
+          setFollowMessages={setFollowMessages}
+        />
       )}
 
     </div>

@@ -100,7 +100,7 @@ export const GlobalSearch = ({
             >
               <div className="search-result-header">
                 <span className="badge">{result.source}</span>
-                <span>{formatTimestamp(result.ts)}</span>
+                <span className="timestamp">{formatTimestamp(result.ts)}</span>
                 {result.taskId && (
                   <span className="badge">Task {result.taskId}</span>
                 )}

@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 
+import { Badge } from "./Badge";
+import { IconPlay, IconCheck, IconBlock, IconUser } from "../lib/icons";
 import { formatStatusLabel, formatTimestamp, formatTitle, statusClass } from "../lib/format";
 import type { Task } from "../lib/types";
 
@@ -23,6 +25,8 @@ type TaskBoardSectionProps = {
   retryTask: (taskId: string) => void;
   viewLogsForTask: (taskId: string) => void;
   viewTimelineForTask: (taskId: string) => void;
+  viewBlockedDetails: (taskId: string) => void;
+  blockedEventIdByTask: Record<string, string | null>;
 };
 
 const renderTaskList = (value: unknown, emptyLabel = "None") => {
@@ -33,9 +37,9 @@ const renderTaskList = (value: unknown, emptyLabel = "None") => {
   return (
     <div className="task-pill-row">
       {items.map((item, index) => (
-        <span className="task-pill" key={`${String(item)}-${index}`}>
+        <Badge key={`${String(item)}-${index}`} variant="outline">
           {String(item)}
-        </span>
+        </Badge>
       ))}
     </div>
   );
@@ -48,7 +52,9 @@ export const TaskBoardSection = ({
   toggleTaskDetails,
   retryTask,
   viewLogsForTask,
-  viewTimelineForTask
+  viewTimelineForTask,
+  viewBlockedDetails,
+  blockedEventIdByTask
 }: TaskBoardSectionProps) => (
   <section className="panel">
     <h2>Task Board</h2>
@@ -66,18 +72,29 @@ export const TaskBoardSection = ({
           {activeTaskCards.map((task) => (
             <div className="active-task-card" key={task.id}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <span
-                  className={`badge status-pill ${
+                <Badge
+                  variant={
                     task.phaseStatus === "blocked"
-                      ? "status-blocked"
+                      ? "error"
                       : task.phaseStatus === "done"
-                      ? "status-done"
-                      : "status-running"
-                  }`}
+                      ? "success"
+                      : "info"
+                  }
+                  icon={
+                    task.phaseStatus === "blocked" ? (
+                      <IconBlock />
+                    ) : task.phaseStatus === "done" ? (
+                      <IconCheck />
+                    ) : (
+                      <IconPlay />
+                    )
+                  }
                 >
                   {task.phaseStatus === "blocked" ? "blocked" : task.phaseStatus === "done" ? "done" : "in progress"}
-                </span>
-                <span className="badge status-pill status-phase">{task.agent}</span>
+                </Badge>
+                <Badge variant="outline" icon={<IconUser />}>
+                  {task.agent}
+                </Badge>
               </div>
               <div style={{ fontWeight: 600 }}>
                 {task.id} — {task.title}
@@ -168,14 +185,23 @@ export const TaskBoardSection = ({
                         const label = isRunning
                           ? (t.current_phase ? formatTitle(t.current_phase) : "In Progress")
                           : formatStatusLabel(t.status || "unknown");
+                        
+                        let variant: "default" | "success" | "warning" | "error" | "info" = "default";
+                        const status = t.status || "pending";
+                        if (status === "done") variant = "success";
+                        else if (status === "blocked" || status === "stopped") variant = "error";
+                        else if (status === "in_progress") variant = "info";
+                        else if (status === "retry_scheduled") variant = "warning";
+                        else variant = "warning"; // pending
+
                         return (
-                          <span className={`badge status-pill ${statusClass(t.status || "pending")}`}>
+                          <Badge variant={variant}>
                             {label}
-                          </span>
+                          </Badge>
                         );
                       })()}
                       {t.retry_at && t.status === "retry_scheduled" && (
-                        <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                        <span className="timestamp">
                           retry at {formatTimestamp(t.retry_at)}
                         </span>
                       )}
@@ -185,13 +211,33 @@ export const TaskBoardSection = ({
                         </span>
                       )}
                       {(t.status === "blocked" || t.status === "retry_scheduled") && (
-                        <button
-                          className="action-button"
-                          type="button"
-                          onClick={() => retryTask(t.id)}
-                        >
-                          Retry
-                        </button>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            className="action-button"
+                            type="button"
+                            onClick={() => retryTask(t.id)}
+                          >
+                            Retry
+                          </button>
+                          {t.status === "blocked" && blockedEventIdByTask[t.id] && (
+                            <button
+                              className="link-button"
+                              type="button"
+                              onClick={() => viewBlockedDetails(t.id)}
+                            >
+                              View block log
+                            </button>
+                          )}
+                          {t.status === "blocked" && !blockedEventIdByTask[t.id] && (
+                            <button
+                              className="link-button"
+                              type="button"
+                              onClick={() => viewTimelineForTask(t.id)}
+                            >
+                              Timeline
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </td>

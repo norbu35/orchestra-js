@@ -1,4 +1,4 @@
-import type { Incident, AlertRule, Log, OpencodeEvent, Task, GlobalSearchResult } from "./types";
+import type { Incident, AlertRule, Log, OpencodeEvent, Task, GlobalSearchResult, TaskTimelineEvent } from "./types";
 import { tryParseJson } from "./jsonUtils";
 import { readTaskId } from "./opencode";
 
@@ -28,7 +28,7 @@ export const detectIncidents = (
             source: "system",
             message: message,
             details: parsed,
-            relatedEventIds: [log.id.toString()],
+            relatedEventIds: [`system-${log.id}`],
             acknowledged: false
           });
         } else {
@@ -41,7 +41,7 @@ export const detectIncidents = (
             source: "system",
             message: message,
             details: parsed,
-            relatedEventIds: [log.id.toString()],
+            relatedEventIds: [`system-${log.id}`],
             acknowledged: false
           });
         }
@@ -58,7 +58,7 @@ export const detectIncidents = (
         source: "system",
         message: "Operation timeout detected",
         details: { message: log.message },
-        relatedEventIds: [log.id.toString()],
+        relatedEventIds: [`system-${log.id}`],
         acknowledged: false
       });
     }
@@ -84,7 +84,7 @@ export const detectIncidents = (
         source: "agent",
         message: message,
         details: parsed,
-        relatedEventIds: [log.id.toString()],
+        relatedEventIds: [`agent-${log.id}`],
         acknowledged: false
       });
     }
@@ -108,7 +108,7 @@ export const detectIncidents = (
         source: "opencode",
         message: error || `OpenCode error: ${type}`,
         details: parsed,
-        relatedEventIds: [event.id],
+        relatedEventIds: [`opencode-${event.id}`],
         acknowledged: false
       });
     }
@@ -262,99 +262,147 @@ export const buildTaskTimeline = (
   taskId: string,
   logs: Log[],
   agentLogs: Log[],
-  opencodeEvents: OpencodeEvent[]
-): Array<{
-  id: string;
-  ts: string;
-  taskId: string;
-  phase: string;
-  type: "phase_start" | "phase_end" | "error" | "warning" | "agent_call" | "tool_exec";
-  agent?: string;
-  message?: string;
-  duration?: number;
-}> => {
-  const events: Array<{
-    id: string;
-    ts: string;
-    taskId: string;
-    phase: string;
-    type: "phase_start" | "phase_end" | "error" | "warning" | "agent_call" | "tool_exec";
-    agent?: string;
-    message?: string;
-    duration?: number;
-  }> = [];
+  _opencodeEvents: OpencodeEvent[]
+): TaskTimelineEvent[] => {
+  const events: TaskTimelineEvent[] = [];
+
+  const criticalEvents = new Set([
+    "task.dispatched",
+    "task.blocked",
+    "task.completed",
+    "task.retry_requested",
+    "phase.started",
+    "phase.completed",
+    "phase.failed",
+    "phase.retry_scheduled",
+    "phase.max_attempts_exceeded",
+    "phase.response.timed_out",
+    "phase.artifact.missing_or_invalid",
+    "worktree.merge.failed",
+    "worktree.merge.preflight.failed",
+    "worktree.merge.auto_resolved",
+    "worktree.phase.committed",
+    "worktree.commit.failed",
+    "worktree.commit.skipped",
+    "worktree.no_changes"
+  ]);
+
+  const derivePhase = (event: string, parsed: Record<string, unknown>) => {
+    const phase = typeof parsed.phase === "string" ? parsed.phase : "";
+    const step = typeof parsed.step === "string" ? parsed.step : "";
+    if (phase) return phase;
+    if (step) return step;
+    if (event.startsWith("worktree.")) return "worktree";
+    if (event.startsWith("task.")) return "task";
+    if (event.startsWith("plan.")) return "plan";
+    return "system";
+  };
+
+  const buildMessage = (event: string, parsed: Record<string, unknown>, level: string) => {
+    const reason = typeof parsed.reason === "string" ? parsed.reason : "";
+    const status = typeof parsed.status === "string" ? parsed.status : "";
+    const delay = typeof parsed.delay_seconds === "number" ? parsed.delay_seconds : null;
+    const phaseLabel = typeof parsed.phase === "string" ? parsed.phase : "";
+    const conflicts = Array.isArray(parsed.conflicts)
+      ? (parsed.conflicts as unknown[]).filter((item) => typeof item === "string").join(", ")
+      : "";
+
+    switch (event) {
+      case "task.dispatched":
+        return `Dispatched${phaseLabel ? ` (${phaseLabel})` : ""}.`;
+      case "task.blocked":
+        return reason ? `Task blocked: ${reason}` : "Task blocked.";
+      case "task.completed":
+        return "Task completed.";
+      case "task.retry_requested":
+        return "Retry requested.";
+      case "phase.started":
+        return "Phase started.";
+      case "phase.completed":
+        return status ? `Phase completed (${status}).` : "Phase completed.";
+      case "phase.failed":
+        return reason ? `Phase failed: ${reason}` : "Phase failed.";
+      case "phase.retry_scheduled":
+        return `Retry scheduled${delay !== null ? ` in ${delay}s` : ""}${reason ? `: ${reason}` : ""}.`;
+      case "phase.max_attempts_exceeded":
+        return reason ? `Max attempts exceeded: ${reason}` : "Max attempts exceeded.";
+      case "phase.response.timed_out":
+        return "Agent response timed out.";
+      case "phase.artifact.missing_or_invalid":
+        return reason ? `Artifact missing/invalid: ${reason}` : "Artifact missing or invalid.";
+      case "worktree.merge.failed":
+        return `Merge failed${reason ? `: ${reason}` : ""}${conflicts ? ` (conflicts: ${conflicts})` : ""}.`;
+      case "worktree.merge.preflight.failed":
+        return `Merge preflight failed${reason ? `: ${reason}` : ""}${conflicts ? ` (conflicts: ${conflicts})` : ""}.`;
+      case "worktree.merge.auto_resolved":
+        return `Merge auto-resolved${conflicts ? ` (conflicts: ${conflicts})` : ""}.`;
+      case "worktree.phase.committed":
+        return `Committed ${phaseLabel || "changes"}.`;
+      case "worktree.commit.failed":
+        return reason ? `Commit failed: ${reason}` : "Commit failed.";
+      case "worktree.commit.skipped":
+        return reason ? `Commit skipped: ${reason}` : "Commit skipped.";
+      case "worktree.no_changes":
+        return "No changes to commit.";
+      default:
+        if (typeof parsed.message === "string" && parsed.message) return parsed.message;
+        if (event) return event;
+        return level === "error" ? "System error." : level === "warn" ? "System warning." : "System event.";
+    }
+  };
+
+  const resolveType = (event: string, level: string): TaskTimelineEvent["type"] => {
+    if (event === "phase.started" || event === "task.dispatched") return "phase_start";
+    if (event === "phase.completed" || event === "task.completed") return "phase_end";
+    if (event.includes("blocked") || event.includes("failed") || level === "error") return "error";
+    if (event.includes("retry") || event.includes("timed_out") || level === "warn") return "warning";
+    if (event.startsWith("worktree.")) return "tool_exec";
+    return "tool_exec";
+  };
 
   for (const log of logs.filter(l => l.task_id === taskId)) {
     const parsed = tryParseJson(log.message)?.value;
     if (!parsed || typeof parsed !== "object") continue;
-
-    const event = typeof parsed.event === "string" ? parsed.event : "";
-    const phase = typeof parsed.phase === "string" ? parsed.phase : "";
+    const parsedObj = parsed as Record<string, unknown>;
+    const event = typeof parsedObj.event === "string" ? parsedObj.event : "";
     const level = (log.level || "").toLowerCase();
+    if (!criticalEvents.has(event) && level !== "warn" && level !== "error") continue;
 
-    if (level === "error") {
-      events.push({
-        id: `system-error-${log.id}`,
-        ts: log.ts,
-        taskId,
-        phase: phase || "system",
-        type: "error",
-        message: typeof parsed.message === "string" ? parsed.message : "System error"
-      });
-    }
-
-    if (level === "warn") {
-      events.push({
-        id: `system-warn-${log.id}`,
-        ts: log.ts,
-        taskId,
-        phase: phase || "system",
-        type: "warning",
-        message: typeof parsed.message === "string" ? parsed.message : "System warning"
-      });
-    }
-
-    if (event.includes("phase") || event.includes("start")) {
-      events.push({
-        id: `phase-start-${log.id}`,
-        ts: log.ts,
-        taskId,
-        phase: phase || "general",
-        type: "phase_start",
-        message: event
-      });
-    }
+    const phase = derivePhase(event, parsedObj);
+    events.push({
+      id: `system-${log.id}`,
+      ts: log.ts,
+      taskId,
+      phase,
+      type: resolveType(event, level),
+      message: buildMessage(event, parsedObj, level),
+      source: "system",
+      event: event || undefined,
+      logRef: `system-${log.id}`
+    });
   }
 
   for (const log of agentLogs.filter(l => l.task_id === taskId)) {
     const parsed = tryParseJson(log.message)?.value;
-    if (!parsed || typeof parsed !== "object") continue;
-
-    const agent = typeof parsed.agent === "string" ? parsed.agent : log.source;
-    const error = typeof parsed.error === "string" ? parsed.error : null;
-    const timedOut = Boolean(parsed.timed_out);
+    const parsedObj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    const agent = log.agent_name || (parsedObj && typeof parsedObj.agent === "string" ? parsedObj.agent : "") || log.source;
+    const error = parsedObj && typeof parsedObj.error === "string" ? parsedObj.error : null;
+    const timedOut = Boolean(parsedObj && parsedObj.timed_out);
+    const isError = Boolean(error || timedOut || (log.source || "").toLowerCase().includes("error"));
+    const isWarning = Boolean((log.source || "").toLowerCase().includes("warn"));
+    const phase = log.phase || agent || "agent";
 
     events.push({
       id: `agent-${log.id}`,
       ts: log.ts,
       taskId,
-      phase: agent || "agent",
-      type: "agent_call",
+      phase,
+      type: isError ? "error" : isWarning ? "warning" : "agent_call",
       agent,
-      message: error || "Agent called"
+      message: error || (timedOut ? "Agent timed out." : "Agent output received."),
+      source: "agent",
+      logRef: `agent-${log.id}`
     });
-
-    if (error || timedOut) {
-      events.push({
-        id: `agent-error-${log.id}`,
-        ts: log.ts,
-        taskId,
-        phase: agent || "agent",
-        type: "error",
-        agent,
-        message: error || "Agent timeout"
-      });
-    }
   }
 
   return events.sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());

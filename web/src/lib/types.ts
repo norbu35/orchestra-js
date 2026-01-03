@@ -113,6 +113,9 @@ export type TaskTimelineEvent = {
   agent?: string;
   message?: string;
   duration?: number;
+  source?: "system" | "agent" | "opencode";
+  event?: string;
+  logRef?: string;
 };
 
 export type GlobalSearchResult = {

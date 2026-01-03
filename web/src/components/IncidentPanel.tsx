@@ -1,3 +1,5 @@
+import { Badge } from "./Badge";
+import { IconAlertTriangle, IconActivity, IconInfo } from "../lib/icons";
 import { formatTimestamp } from "../lib/format";
 import type { Incident } from "../lib/types";
 
@@ -29,15 +31,15 @@ export const IncidentPanel = ({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <h2 style={{ margin: 0 }}>Incidents</h2>
-          <span className="badge">{incidents.length}</span>
+          <Badge variant="outline">{incidents.length}</Badge>
           {criticalCount > 0 && (
-            <span className="badge status-pill status-blocked">{criticalCount} Critical</span>
+            <Badge variant="error" icon={<IconAlertTriangle />}>{criticalCount} Critical</Badge>
           )}
           {highCount > 0 && (
-            <span className="badge status-pill status-running">{highCount} High</span>
+            <Badge variant="warning" icon={<IconAlertTriangle />}>{highCount} High</Badge>
           )}
           {unacknowledgedCount > 0 && (
-            <span className="badge status-pill status-pending">{unacknowledgedCount} New</span>
+            <Badge variant="info" icon={<IconActivity />}>{unacknowledgedCount} New</Badge>
           )}
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -62,16 +64,17 @@ export const IncidentPanel = ({
             >
               <div className="incident-header">
                 <span className="incident-title">{incident.type.charAt(0).toUpperCase() + incident.type.slice(1)}</span>
-                <span className={`incident-severity ${incident.severity}`}>
+                <Badge
+                   variant={incident.severity === "critical" ? "error" : incident.severity === "high" ? "warning" : "info"}
+                   icon={<IconAlertTriangle />}
+                >
                   {incident.severity}
-                </span>
-                <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                  {formatTimestamp(incident.ts)}
-                </span>
+                </Badge>
+                <span className="timestamp">{formatTimestamp(incident.ts)}</span>
               </div>
 
               <div className="incident-meta">
-                <span className="badge">{incident.source}</span>
+                <Badge variant="outline" icon={<IconActivity />}>{incident.source}</Badge>
                 {incident.taskId && (
                   <a
                     href="#"

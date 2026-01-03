@@ -1102,9 +1102,10 @@ button {
 }
 
 .system-log-time {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .system-log-pills {
@@ -1299,6 +1300,8 @@ button {
   width: 210px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .agent-logs-table th:nth-child(2),
@@ -1726,6 +1729,13 @@ button {
   background: rgba(251, 146, 60, 0.08);
 }
 
+.timeline-event.highlighted {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  animation: highlight-pulse 1.4s ease-out;
+}
+
 .timeline-event-dot {
   width: 8px;
   height: 8px;
@@ -1751,9 +1761,10 @@ button {
 }
 
 .timeline-event-time {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   margin-bottom: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
 .timeline-event-message {
@@ -1770,6 +1781,77 @@ button {
   margin-top: 4px;
   font-size: 11px;
   color: var(--muted);
+}
+
+.timeline-event-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.timeline-event-details {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  display: grid;
+  gap: 2px;
+}
+
+.timeline-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(12, 17, 29, 0.5);
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.timeline-collapse-toggle:hover {
+  border-color: rgba(110, 231, 255, 0.4);
+  background: rgba(110, 231, 255, 0.08);
+}
+
+.timeline-collapse-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.timestamp {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-highlight {
+  position: relative;
+  animation: highlight-pulse 1.4s ease-out;
+  border-radius: 8px;
+  outline: 2px solid rgba(56, 189, 248, 0.3);
+  outline-offset: -2px;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.agent-log-meta.log-highlight td,
+.agent-log-body.log-highlight td {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+@keyframes highlight-pulse {
+  0% {
+    background-color: rgba(56, 189, 248, 0.2);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35);
+  }
+  100% {
+    background-color: rgba(56, 189, 248, 0);
+    box-shadow: 0 0 0 8px rgba(56, 189, 248, 0);
+  }
 }
 
 .collapsible-content {
