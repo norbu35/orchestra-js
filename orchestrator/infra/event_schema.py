@@ -116,4 +116,13 @@ EVENT_NAMES = {
     "phase.max_attempts_exceeded",
     "phase.response.timed_out",
     "phase.artifact.invalid",
+
+    # Worktree events
+    "worktree.phase.committed",
+    "worktree.commit.failed",
+    "worktree.commit.skipped",
+    "worktree.merge.preflight.succeeded",
+    "worktree.merge.preflight.failed",
+    "worktree.merge.auto_resolved",
+    "worktree.merge.failed",
 }

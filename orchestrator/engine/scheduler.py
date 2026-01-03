@@ -109,6 +109,8 @@ class Scheduler:
         self._stop = False
         self.model_pool = model_pool or []
         self._model_rr_index = 0
+        self._commit_phases = {Phase.IMPLEMENT, Phase.PATCH, Phase.QA, Phase.DOCS}
+        self._preflight_phases = {Phase.REVIEW, Phase.PATCH, Phase.QA, Phase.DOCS}
         logger.info(
             f"Scheduler initialized: concurrency={max_concurrency}, "
             f"max_attempts={max_phase_attempts}, worktree={worktree_manager is not None}"
@@ -762,6 +764,22 @@ class Scheduler:
                 return gate
         return None
 
+    def _phase_artifact(self, artifacts: Any, phase: Phase) -> Any:
+        return {
+            Phase.IMPLEMENT: artifacts.implement,
+            Phase.REVIEW: artifacts.review,
+            Phase.PATCH: artifacts.patch,
+            Phase.QA: artifacts.qa,
+            Phase.DOCS: artifacts.docs,
+        }[phase]
+
+    def _phase_completed_ok(self, task_id: str, phase: Phase) -> bool:
+        artifacts = self.state_machine.load_artifacts(task_id)
+        phase_artifact = self._phase_artifact(artifacts, phase)
+        if not phase_artifact or not getattr(phase_artifact, "valid", False):
+            return False
+        return bool(getattr(phase_artifact, "ok", False))
+
     async def _run_with_gate(
         self,
         task: dict[str, Any],
@@ -771,6 +789,20 @@ class Scheduler:
     ) -> None:
         try:
             try:
+                task_id = task.get("id", "unknown")
+                if self.worktree_manager and phase in self._preflight_phases:
+                    preflight = self.worktree_manager.preflight_merge(task_id, worktree.root)
+                    if not preflight.ok:
+                        reason = preflight.reason or "worktree merge preflight failed"
+                        self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+                        self.store.add_log_event(
+                            "error",
+                            "task.blocked",
+                            task_id,
+                            step="scheduler",
+                            reason=reason,
+                        )
+                        return
                 await self.phase_runner.run(
                     task,
                     phase,
@@ -782,6 +814,19 @@ class Scheduler:
                     model_provider=gate.spec.provider_id if gate.spec else None,
                     model_id=gate.spec.model_id if gate.spec else None,
                 )
+                if self.worktree_manager and phase in self._commit_phases:
+                    if self._phase_completed_ok(task_id, phase):
+                        committed = self.worktree_manager.commit_phase(task_id, phase.value, worktree.root)
+                        if not committed:
+                            reason = "worktree commit failed"
+                            self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+                            self.store.add_log_event(
+                                "error",
+                                "task.blocked",
+                                task_id,
+                                step="scheduler",
+                                reason=reason,
+                            )
             except Exception as exc:
                 task_id = task.get("id", "unknown")
                 logger.exception("Unhandled error while running task %s phase %s: %s", task_id, phase.value, exc)

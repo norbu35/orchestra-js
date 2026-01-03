@@ -30,6 +30,13 @@ class TaskWorktree:
     opencode_directory: Path
 
 
+@dataclass(frozen=True)
+class MergeCheckResult:
+    ok: bool
+    reason: str | None = None
+    conflicts: list[str] | None = None
+
+
 class WorktreeManager:
     def __init__(self, project_root: Path, config: WorktreeConfig, store: Store | None = None) -> None:
         self.project_root = project_root
@@ -129,7 +136,7 @@ class WorktreeManager:
 
             status = _git_status(worktree_root)
             if status:
-                if not _git_commit_all(worktree_root, task_id):
+                if not _git_commit_all(worktree_root, _phase_commit_message(task_id, "finalize")):
                     self._log("error", "worktree.commit.failed", task_id)
                     return False
             else:
@@ -144,13 +151,100 @@ class WorktreeManager:
                 return False
 
             if not _git_merge(repo_root, branch):
-                self._log("error", "worktree.merge.failed", task_id, reason="merge conflict or merge failed")
+                conflicts = _git_unmerged_files(repo_root)
+                if conflicts:
+                    resolved = _attempt_auto_resolve_merge(repo_root, branch, conflicts)
+                    if resolved:
+                        if not _git_commit_merge(repo_root):
+                            self._log("error", "worktree.merge.failed", task_id, reason="merge commit failed")
+                            _git_merge_abort(repo_root)
+                            return False
+                        self._log(
+                            "info",
+                            "worktree.merge.auto_resolved",
+                            task_id,
+                            base_branch=base_branch,
+                            branch=branch,
+                            conflicts=conflicts,
+                        )
+                        _git_worktree_remove(repo_root, worktree_root)
+                        _git_branch_delete(repo_root, branch)
+                        return True
+                self._log(
+                    "error",
+                    "worktree.merge.failed",
+                    task_id,
+                    reason="merge conflict or merge failed",
+                    conflicts=conflicts or None,
+                )
+                _git_merge_abort(repo_root)
                 return False
 
             _git_worktree_remove(repo_root, worktree_root)
             _git_branch_delete(repo_root, branch)
             self._log("info", "worktree.merged", task_id, base_branch=base_branch, branch=branch)
             return True
+
+    def commit_phase(self, task_id: str, phase: str, worktree_root: Path | None) -> bool:
+        if not self.config.enabled or not worktree_root:
+            return True
+        if not (worktree_root / ".git").exists():
+            self._log("warn", "worktree.commit.skipped", task_id, reason="git repository not found")
+            return True
+        status = _git_status(worktree_root)
+        if not status:
+            self._log("info", "worktree.no_changes", task_id, phase=phase)
+            return True
+        if not _git_commit_all(worktree_root, _phase_commit_message(task_id, phase)):
+            self._log("error", "worktree.commit.failed", task_id, phase=phase)
+            return False
+        self._log("info", "worktree.phase.committed", task_id, phase=phase)
+        return True
+
+    def preflight_merge(self, task_id: str, worktree_root: Path | None) -> MergeCheckResult:
+        if not self.config.enabled or not worktree_root:
+            return MergeCheckResult(ok=True)
+        repo_root = _git_repo_root(self.project_root)
+        if not repo_root:
+            return MergeCheckResult(ok=True)
+        if _git_status(repo_root):
+            reason = "base repo has uncommitted changes"
+            self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
+            return MergeCheckResult(ok=False, reason=reason)
+
+        branch = _task_branch(task_id)
+        base_branch = _resolve_base_branch(repo_root, self.config.base_branch)
+
+        if not _git_branch_exists(repo_root, branch):
+            return MergeCheckResult(ok=True)
+
+        # Preflight by merging base into task branch. Conflicts here imply conflicts on final merge.
+        if _git_status(worktree_root):
+            reason = "task worktree has uncommitted changes"
+            self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
+            return MergeCheckResult(ok=False, reason=reason)
+        if not _git_checkout(worktree_root, branch):
+            reason = "failed to checkout task branch"
+            self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
+            return MergeCheckResult(ok=False, reason=reason)
+
+        ok = _git_merge_no_commit(worktree_root, base_branch)
+        conflicts = _git_unmerged_files(worktree_root) if not ok else []
+        _git_merge_abort(worktree_root)
+
+        if not ok:
+            reason = "merge conflict with base branch"
+            self._log(
+                "error",
+                "worktree.merge.preflight.failed",
+                task_id,
+                reason=reason,
+                conflicts=conflicts or None,
+            )
+            return MergeCheckResult(ok=False, reason=reason, conflicts=conflicts or None)
+
+        self._log("info", "worktree.merge.preflight.succeeded", task_id, base_branch=base_branch)
+        return MergeCheckResult(ok=True)
 
     def _ensure_worktree(self, repo_root: Path, task_id: str) -> Path | None:
         worktree_root = self.config.root
@@ -306,7 +400,31 @@ def _git_merge(repo_root: Path, branch: str) -> bool:
     return code == 0
 
 
-def _git_commit_all(repo_root: Path, task_id: str) -> bool:
+def _git_merge_no_commit(repo_root: Path, branch: str) -> bool:
+    code, _stdout, _stderr = _run_git(["git", "-C", str(repo_root), "merge", "--no-ff", "--no-commit", branch])
+    return code == 0
+
+
+def _git_merge_abort(repo_root: Path) -> None:
+    _run_git(["git", "-C", str(repo_root), "merge", "--abort"])
+
+
+def _git_commit_merge(repo_root: Path) -> bool:
+    code, _stdout, _stderr = _run_git([
+        "git",
+        "-C",
+        str(repo_root),
+        "-c",
+        "user.name=Orchestra",
+        "-c",
+        "user.email=orchestra@local",
+        "commit",
+        "--no-edit",
+    ])
+    return code == 0
+
+
+def _git_commit_all(repo_root: Path, message: str) -> bool:
     _run_git(["git", "-C", str(repo_root), "add", "-A"])
     code, _stdout, _stderr = _run_git([
         "git",
@@ -318,7 +436,7 @@ def _git_commit_all(repo_root: Path, task_id: str) -> bool:
         "user.email=orchestra@local",
         "commit",
         "-m",
-        f"task: {task_id}",
+        message,
     ])
     return code == 0
 
@@ -328,6 +446,106 @@ def _git_status(repo_root: Path) -> list[str]:
     if code != 0:
         return []
     return [line.rstrip() for line in stdout.splitlines() if line.strip()]
+
+
+def _git_unmerged_files(repo_root: Path) -> list[str]:
+    conflicts = []
+    for line in _git_status(repo_root):
+        if len(line) < 3:
+            continue
+        status = line[:2]
+        path = line[3:]
+        if status in {"UU", "AA", "DD", "AU", "UA"}:
+            conflicts.append(path)
+    return conflicts
+
+
+def _phase_commit_message(task_id: str, phase: str) -> str:
+    return f"task: {task_id} ({phase})"
+
+
+def _attempt_auto_resolve_merge(repo_root: Path, branch: str, conflicts: list[str]) -> bool:
+    if not conflicts:
+        return False
+
+    doc_paths = [p for p in conflicts if _is_doc_path(p)]
+    migration_paths = [p for p in conflicts if _is_migration_path(p)]
+    other_paths = [p for p in conflicts if p not in doc_paths and p not in migration_paths]
+
+    if other_paths:
+        return False
+
+    if doc_paths:
+        _run_git(["git", "-C", str(repo_root), "checkout", "--theirs", "--", *doc_paths])
+        _run_git(["git", "-C", str(repo_root), "add", "--", *doc_paths])
+
+    if migration_paths:
+        if not _resolve_migration_conflicts(repo_root, branch, migration_paths):
+            return False
+
+    return True
+
+
+def _is_doc_path(path: str) -> bool:
+    lower = path.lower()
+    if lower.startswith("docs/"):
+        return True
+    if lower.startswith("readme"):
+        return True
+    return lower.endswith((".md", ".mdx", ".txt"))
+
+
+def _is_migration_path(path: str) -> bool:
+    return path.startswith("migrations/") and path.endswith(".sql")
+
+
+def _resolve_migration_conflicts(repo_root: Path, branch: str, conflicts: list[str]) -> bool:
+    status_lines = {line[3:]: line[:2] for line in _git_status(repo_root) if len(line) >= 3}
+    migrations_dir = repo_root / "migrations"
+    if not migrations_dir.exists():
+        migrations_dir.mkdir(parents=True, exist_ok=True)
+
+    for path in conflicts:
+        if status_lines.get(path) != "AA":
+            return False
+        theirs_content = _git_show_file(repo_root, branch, path)
+        if theirs_content is None:
+            return False
+        new_path = _next_migration_path(migrations_dir, Path(path).name)
+        try:
+            (repo_root / new_path).write_text(theirs_content, encoding="utf-8")
+        except Exception:
+            return False
+        _run_git(["git", "-C", str(repo_root), "checkout", "--ours", "--", path])
+        _run_git(["git", "-C", str(repo_root), "add", "--", path, str(new_path)])
+    return True
+
+
+def _git_show_file(repo_root: Path, branch: str, path: str) -> str | None:
+    code, stdout, _stderr = _run_git(["git", "-C", str(repo_root), "show", f"{branch}:{path}"])
+    if code != 0:
+        return None
+    return stdout
+
+
+def _next_migration_path(migrations_dir: Path, original_name: str) -> Path:
+    prefix, sep, rest = original_name.partition("_")
+    width = len(prefix) if prefix.isdigit() else 3
+    max_num = 0
+    for file in migrations_dir.glob("*.sql"):
+        name = file.name
+        head, _, _tail = name.partition("_")
+        if head.isdigit():
+            max_num = max(max_num, int(head))
+    next_num = max_num + 1
+    suffix = rest if sep else original_name
+    candidate = f"{next_num:0{width}d}_{suffix}"
+    new_path = migrations_dir / candidate
+    while new_path.exists():
+        next_num += 1
+        candidate = f"{next_num:0{width}d}_{suffix}"
+        new_path = migrations_dir / candidate
+    return new_path.relative_to(migrations_dir.parent)
 
 
 def _is_worktree_path(repo_root: Path, path: Path) -> bool:
