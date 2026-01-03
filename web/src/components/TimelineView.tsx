@@ -125,7 +125,7 @@ export const TimelineView = ({ taskId, taskTitle, events, onClose, onJumpToLog, 
                             )}
                             {event.event && (
                               <span className="badge">
-                                {formatTitle(event.event.replaceAll(".", " ").replaceAll("_", " "))}
+                                {formatTitle(event.event.replace(/[._]/g, " "))}
                               </span>
                             )}
                             {event.duration !== undefined && (

@@ -59,6 +59,9 @@ export const ControlsBar = ({
         <button className="chip" type="button" onClick={() => scrollToSection("timeline-view")}>
           Timeline
         </button>
+        <button className="chip" type="button" onClick={() => scrollToSection("command-logs")}>
+          Command Output
+        </button>
         <button className="chip" type="button" onClick={() => scrollToSection("system-logs")}>
           System Logs
         </button>

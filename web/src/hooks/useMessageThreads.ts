@@ -566,7 +566,7 @@ export const useMessageThreads = (opencodeEvents: OpencodeEvent[], tasks: Task[]
             : role === "user"
             ? "You"
             : "Assistant";
-        return { ...thread, role, text, agent: agentLabel, kind: "message", done: Boolean(messageDoneMap.get(thread.id)) };
+        return { ...thread, role, text, agent: agentLabel, kind: "message" as const, done: Boolean(messageDoneMap.get(thread.id)) };
       })
       .sort((a, b) => {
         return a.firstSeq - b.firstSeq;

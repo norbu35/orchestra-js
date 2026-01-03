@@ -4,7 +4,7 @@ import { useState, useCallback } from "react";
 
 import { Badge } from "./Badge";
 import { IconTerminal, IconAlertTriangle, IconClock, IconX, IconCheck } from "../lib/icons";
-import { formatTimestamp } from "../lib/format";
+import { formatTimestamp, formatAgentFilterLabel } from "../lib/format";
 import type { Log } from "../lib/types";
 import {
   formatDuration,
@@ -13,7 +13,6 @@ import {
   truncateCorrelationId,
   formatPhaseName,
   getAgentLogMetadata,
-  formatAgentFilterLabel,
 } from "../lib/logParsing";
 
 type AgentLogsPanelProps = {

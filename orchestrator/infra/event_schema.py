@@ -107,6 +107,7 @@ EVENT_NAMES = {
     "task.blocked",
     "task.stopped",
     "task.retry_requested",
+    "task.retry.cleared_artifacts",
 
     # Phase events
     "phase.started",
@@ -125,4 +126,7 @@ EVENT_NAMES = {
     "worktree.merge.preflight.failed",
     "worktree.merge.auto_resolved",
     "worktree.merge.failed",
+
+    # Tool command events
+    "tool.command.result",
 }

@@ -582,13 +582,50 @@ def get_task(task_id: str) -> dict:
     return task
 
 
+def _clear_blocked_artifacts(task_id: str, blocked_reason: str | None) -> list[str]:
+    """Remove artifacts that keep a task stuck in a blocked state."""
+    cleared: list[str] = []
+    artifacts = state_machine.load_artifacts(task_id)
+
+    def _clear(result, label: str) -> None:
+        if not result or not result.exists:
+            return
+        try:
+            result.path.unlink()
+            cleared.append(label)
+        except Exception as exc:
+            logger.warning("Failed to clear %s artifact for %s: %s", label, task_id, exc)
+
+    if artifacts.implement and artifacts.implement.valid and artifacts.implement.status == "blocked":
+        _clear(artifacts.implement, "implement")
+    if artifacts.patch and artifacts.patch.valid and artifacts.patch.status == "blocked":
+        _clear(artifacts.patch, "patch")
+    if artifacts.docs and artifacts.docs.valid and artifacts.docs.status == "blocked":
+        _clear(artifacts.docs, "docs")
+
+    if blocked_reason and "qa failed" in blocked_reason.lower():
+        _clear(artifacts.qa, "qa")
+
+    return cleared
+
+
 @app.post("/api/tasks/{task_id}/retry")
 def retry_task(task_id: str) -> dict:
     task = store.get_task(task_id)
     if not task:
         raise HTTPException(404, "task not found")
+    blocked_reason = task.get("blocked_reason") if isinstance(task, dict) else None
+    cleared_artifacts = _clear_blocked_artifacts(task_id, blocked_reason)
     store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
     store.add_log_event("info", "task.retry_requested", task_id, step="scheduler")
+    if cleared_artifacts:
+        store.add_log_event(
+            "info",
+            "task.retry.cleared_artifacts",
+            task_id,
+            step="scheduler",
+            artifacts=cleared_artifacts,
+        )
     return {"status": "retrying"}
 
 

@@ -1,6 +1,7 @@
 import type { Incident, AlertRule, Log, OpencodeEvent, Task, GlobalSearchResult, TaskTimelineEvent } from "./types";
 import { tryParseJson } from "./jsonUtils";
 import { readTaskId } from "./opencode";
+import { formatTitle } from "./format";
 
 export const detectIncidents = (
   logs: Log[],
@@ -17,6 +18,7 @@ export const detectIncidents = (
       if (parsed && typeof parsed === "object") {
         const message = typeof parsed.message === "string" ? parsed.message : "System error occurred";
         const event = typeof parsed.event === "string" ? parsed.event : "error";
+        const eventPrefix = event === "tool.command.result" ? "command" : "system";
 
         if (event.includes("repair")) {
           incidents.push({
@@ -28,7 +30,7 @@ export const detectIncidents = (
             source: "system",
             message: message,
             details: parsed,
-            relatedEventIds: [`system-${log.id}`],
+            relatedEventIds: [`${eventPrefix}-${log.id}`],
             acknowledged: false
           });
         } else {
@@ -41,7 +43,7 @@ export const detectIncidents = (
             source: "system",
             message: message,
             details: parsed,
-            relatedEventIds: [`system-${log.id}`],
+            relatedEventIds: [`${eventPrefix}-${log.id}`],
             acknowledged: false
           });
         }
@@ -212,8 +214,12 @@ export const performGlobalSearch = (
   for (const log of logs) {
     const haystack = `${log.ts} ${log.task_id || ""} ${log.level || ""} ${log.message}`.toLowerCase();
     if (haystack.includes(needle)) {
+      const parsed = tryParseJson(log.message)?.value;
+      const parsedObj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+      const event = parsedObj && typeof parsedObj.event === "string" ? parsedObj.event : "";
+      const prefix = event === "tool.command.result" ? "command" : "system";
       results.push({
-        id: `system-${log.id}`,
+        id: `${prefix}-${log.id}`,
         ts: log.ts,
         source: "system",
         taskId: log.task_id || null,
@@ -290,9 +296,12 @@ export const buildTaskTimeline = (
   const derivePhase = (event: string, parsed: Record<string, unknown>) => {
     const phase = typeof parsed.phase === "string" ? parsed.phase : "";
     const step = typeof parsed.step === "string" ? parsed.step : "";
+    const contextEvent = typeof parsed.context_event === "string" ? parsed.context_event : "";
     if (phase) return phase;
     if (step) return step;
+    if (contextEvent.startsWith("worktree.")) return "worktree";
     if (event.startsWith("worktree.")) return "worktree";
+    if (event.startsWith("tool.")) return "tool";
     if (event.startsWith("task.")) return "task";
     if (event.startsWith("plan.")) return "plan";
     return "system";
@@ -306,6 +315,20 @@ export const buildTaskTimeline = (
     const conflicts = Array.isArray(parsed.conflicts)
       ? (parsed.conflicts as unknown[]).filter((item) => typeof item === "string").join(", ")
       : "";
+    const command = typeof parsed.command === "string" ? parsed.command : "";
+    const exitCodeValue = parsed.exit_code;
+    const exitCode =
+      typeof exitCodeValue === "number"
+        ? exitCodeValue
+        : typeof exitCodeValue === "string" && exitCodeValue.trim()
+          ? Number(exitCodeValue)
+          : null;
+    const contextEvent = typeof parsed.context_event === "string" ? parsed.context_event : "";
+
+    const truncate = (value: string, max = 120) => {
+      if (value.length <= max) return value;
+      return `${value.slice(0, max - 1)}…`;
+    };
 
     switch (event) {
       case "task.dispatched":
@@ -344,6 +367,14 @@ export const buildTaskTimeline = (
         return reason ? `Commit skipped: ${reason}` : "Commit skipped.";
       case "worktree.no_changes":
         return "No changes to commit.";
+      case "tool.command.result": {
+        const commandSnippet = command ? truncate(command) : "command";
+        const exitLabel = exitCode !== null && !Number.isNaN(exitCode)
+          ? ` (exit ${exitCode})`
+          : "";
+        const contextLabel = contextEvent ? ` for ${formatTitle(contextEvent.replace(/[.]+/g, " "))}` : "";
+        return `Command output${exitLabel}${contextLabel}: ${commandSnippet}`;
+      }
       default:
         if (typeof parsed.message === "string" && parsed.message) return parsed.message;
         if (event) return event;
@@ -369,8 +400,10 @@ export const buildTaskTimeline = (
     if (!criticalEvents.has(event) && level !== "warn" && level !== "error") continue;
 
     const phase = derivePhase(event, parsedObj);
+    const isCommand = event === "tool.command.result";
+    const prefix = isCommand ? "command" : "system";
     events.push({
-      id: `system-${log.id}`,
+      id: `${prefix}-${log.id}`,
       ts: log.ts,
       taskId,
       phase,
@@ -378,7 +411,7 @@ export const buildTaskTimeline = (
       message: buildMessage(event, parsedObj, level),
       source: "system",
       event: event || undefined,
-      logRef: `system-${log.id}`
+      logRef: `${prefix}-${log.id}`
     });
   }
 

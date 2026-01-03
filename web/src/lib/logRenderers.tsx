@@ -85,7 +85,14 @@ export const renderSystemLogMessage = (log: Log, options?: { showTaskBadge?: boo
   const task = typeof data.task_id === "string" ? data.task_id : log.task_id ?? null;
   const message = typeof data.message === "string" ? data.message : null;
   const entries = Object.entries(data).filter(
-    ([key]) => !["event", "phase", "step", "task_id", "message"].includes(key)
+    ([key]) =>
+      ![
+        "event",
+        "phase",
+        "step",
+        "task_id",
+        "message"
+      ].includes(key)
   );
   const renderSystemValue = (key: string, value: unknown) => {
     if (key === "status" && typeof value === "string") {
@@ -128,6 +135,83 @@ export const renderSystemLogMessage = (log: Log, options?: { showTaskBadge?: boo
             ))}
           </tbody>
         </table>
+      )}
+    </div>
+  );
+};
+
+export const renderCommandLogMessage = (log: Log): React.ReactElement => {
+  const parsedResult = tryParseJson(log.message);
+  if (!parsedResult || !parsedResult.value || typeof parsedResult.value !== "object") {
+    return <pre className="log-box">{log.message}</pre>;
+  }
+  const data = parsedResult.value as Record<string, unknown>;
+  const tool = typeof data.tool === "string" ? data.tool : "";
+  const command = typeof data.command === "string" ? data.command : "";
+  const cwd = typeof data.cwd === "string" ? data.cwd : "";
+  const contextEvent = typeof data.context_event === "string" ? data.context_event : "";
+  const contextReason = typeof data.context_reason === "string" ? data.context_reason : "";
+  const stdout = typeof data.stdout === "string" ? data.stdout : "";
+  const stderr = typeof data.stderr === "string" ? data.stderr : "";
+  const exitCodeValue = data.exit_code;
+  const exitCode =
+    typeof exitCodeValue === "number"
+      ? exitCodeValue
+      : typeof exitCodeValue === "string" && exitCodeValue.trim()
+        ? Number(exitCodeValue)
+        : null;
+  const conflicts = Array.isArray(data.conflicts)
+    ? (data.conflicts as unknown[]).filter((item) => typeof item === "string")
+    : [];
+
+  const metaEntries: Array<[string, unknown]> = [];
+  if (tool) metaEntries.push(["tool", tool]);
+  if (cwd) metaEntries.push(["cwd", cwd]);
+  if (contextEvent) metaEntries.push(["context_event", contextEvent]);
+  if (contextReason) metaEntries.push(["context_reason", contextReason]);
+  if (conflicts.length) metaEntries.push(["conflicts", conflicts]);
+  if (exitCode !== null) metaEntries.push(["exit_code", Number.isNaN(exitCode) ? exitCodeValue : exitCode]);
+
+  return (
+    <div className="log-entry">
+      <div className="system-log-heading">
+        <div className="system-log-title">{tool ? formatTitle(tool) + " Command" : "Command Output"}</div>
+        {contextEvent && (
+          <div className="system-log-subtitle">
+            <span>{formatLogEvent(contextEvent)}</span>
+          </div>
+        )}
+      </div>
+      {contextReason && <div className="log-message">{contextReason}</div>}
+      {command && (
+        <div className="log-section">
+          <div className="log-section-title">Command</div>
+          <pre className="log-box">{command}</pre>
+        </div>
+      )}
+      {metaEntries.length > 0 && (
+        <table className="table log-detail-table">
+          <tbody>
+            {metaEntries.map(([key, value]) => (
+              <tr key={key}>
+                <td className="log-detail-key">{key}</td>
+                <td>{renderValue(value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {stdout && (
+        <div className="log-section">
+          <div className="log-section-title">Stdout</div>
+          <pre className="log-box">{stdout}</pre>
+        </div>
+      )}
+      {stderr && (
+        <div className="log-section">
+          <div className="log-section-title">Stderr</div>
+          <pre className="log-box">{stderr}</pre>
+        </div>
       )}
     </div>
   );

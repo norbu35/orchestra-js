@@ -1,3 +1,4 @@
+import type { ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -9,11 +10,8 @@ type MarkdownRendererProps = {
   className?: string;
 };
 
-type CodeBlockProps = {
+type CodeBlockProps = ComponentPropsWithoutRef<"code"> & {
   inline?: boolean;
-  className?: string;
-  children?: React.ReactNode;
-  [key: string]: unknown;
 };
 
 const CodeBlock = ({ inline, className, children, ...props }: CodeBlockProps) => {
@@ -23,7 +21,7 @@ const CodeBlock = ({ inline, className, children, ...props }: CodeBlockProps) =>
   if (!inline && language) {
     return (
       <SyntaxHighlighter
-        style={vscDarkPlus}
+        style={vscDarkPlus as any}
         language={language}
         PreTag="div"
         customStyle={{ margin: 0, borderRadius: "0.5rem" }}

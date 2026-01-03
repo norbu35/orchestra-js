@@ -1,29 +1,35 @@
-import type { RefObject } from "react";
-import React from "react";
+import type { RefObject } from 'react'
+import React from 'react'
 
-import { EVENT_TYPE_LABELS, FEED_FILTERS } from "../lib/constants";
-import { formatTimestamp } from "../lib/format";
-import type { FeedFilterId } from "../lib/constants";
-import type { LiveEvent } from "../lib/types";
+import type { FeedFilterId } from '../lib/constants'
+import { EVENT_TYPE_LABELS, FEED_FILTERS } from '../lib/constants'
+import { formatTimestamp } from '../lib/format'
+import { IconActivity } from '../lib/icons'
+import type { LiveEvent } from '../lib/types'
+import { Badge } from './Badge'
 
 type ActivityStreamPanelProps = {
-  streamConnected: boolean;
-  pollHealthy: boolean;
-  activitySummary?: string;
-  feedFilter: string;
-  setFeedFilter: (value: string) => void;
-  feedFilters: Record<FeedFilterId, boolean>;
-  setFeedFilters: (value: Record<FeedFilterId, boolean> | ((prev: Record<FeedFilterId, boolean>) => Record<FeedFilterId, boolean>)) => void;
-  feedCounts: Record<FeedFilterId, number>;
-  setAllFeedFilters: (enabled: boolean) => void;
-  setOpenCodeOnlyFilters: () => void;
-  clearStream: () => void;
-  filteredLiveEvents: LiveEvent[];
-  liveFeedRef: RefObject<HTMLDivElement | null>;
-  followFeed: boolean;
-  setFollowFeed: (value: boolean | ((prev: boolean) => boolean)) => void;
-  formatLiveMessage: (raw: string) => React.ReactElement;
-};
+  streamConnected: boolean
+  pollHealthy: boolean
+  activitySummary?: string
+  feedFilter: string
+  setFeedFilter: (value: string) => void
+  feedFilters: Record<FeedFilterId, boolean>
+  setFeedFilters: (
+    value:
+      | Record<FeedFilterId, boolean>
+      | ((prev: Record<FeedFilterId, boolean>) => Record<FeedFilterId, boolean>)
+  ) => void
+  feedCounts: Record<FeedFilterId, number>
+  setAllFeedFilters: (enabled: boolean) => void
+  setOpenCodeOnlyFilters: () => void
+  clearStream: () => void
+  filteredLiveEvents: LiveEvent[]
+  liveFeedRef: RefObject<HTMLDivElement | null>
+  followFeed: boolean
+  setFollowFeed: (value: boolean | ((prev: boolean) => boolean)) => void
+  formatLiveMessage: (raw: string) => React.ReactElement
+}
 
 export const ActivityStreamPanel = ({
   streamConnected,
@@ -41,27 +47,35 @@ export const ActivityStreamPanel = ({
   liveFeedRef,
   followFeed,
   setFollowFeed,
-  formatLiveMessage
+  formatLiveMessage,
 }: ActivityStreamPanelProps) => (
   <section className="panel resizable live-feed-panel activity-stream-panel" id="activity-stream">
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        flexWrap: 'wrap',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <h2 style={{ margin: 0 }}>Activity Stream</h2>
-          <span className={`live-indicator ${streamConnected ? "on" : "off"}`}>
+          <span className={`live-indicator ${streamConnected ? 'on' : 'off'}`}>
             <span className="live-dot" />
             OpenCode
           </span>
-          <span className={`live-indicator ${pollHealthy ? "on" : "off"}`}>
+          <span className={`live-indicator ${pollHealthy ? 'on' : 'off'}`}>
             <span className="live-dot" />
             Orchestrator
           </span>
         </div>
         {activitySummary && (
-          <span style={{ color: "var(--muted)", fontSize: 12 }}>{activitySummary}</span>
+          <span style={{ color: 'var(--muted)', fontSize: 12 }}>{activitySummary}</span>
         )}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div className="chip-group">
           <button className="chip" type="button" onClick={() => setAllFeedFilters(true)}>
             All
@@ -77,16 +91,14 @@ export const ActivityStreamPanel = ({
           className="filter-input"
           placeholder="Search activity..."
           value={feedFilter}
-          onChange={(e) => setFeedFilter(e.target.value)}
+          onChange={e => setFeedFilter(e.target.value)}
         />
         <div className="chip-group">
-          {FEED_FILTERS.map((filter) => (
+          {FEED_FILTERS.map(filter => (
             <button
               key={filter.id}
-              className={`chip ${feedFilters[filter.id] ? "active" : ""}`}
-              onClick={() =>
-                setFeedFilters((prev) => ({ ...prev, [filter.id]: !prev[filter.id] }))
-              }
+              className={`chip ${feedFilters[filter.id] ? 'active' : ''}`}
+              onClick={() => setFeedFilters(prev => ({ ...prev, [filter.id]: !prev[filter.id] }))}
               type="button"
             >
               {filter.label}
@@ -109,49 +121,51 @@ export const ActivityStreamPanel = ({
       {filteredLiveEvents.length === 0 && (
         <div className="notice">No recent activity from selected sources.</div>
       )}
-      {filteredLiveEvents.map((event) => {
+      {filteredLiveEvents.map(event => {
         const eventLabel =
-          event.kind === "opencode" ? (EVENT_TYPE_LABELS[event.label] || event.label) : event.label;
+          event.kind === 'opencode' ? EVENT_TYPE_LABELS[event.label] || event.label : event.label
         return (
           <div
             key={event.id}
             style={{
-              display: "grid",
+              display: 'grid',
               gap: 6,
-              padding: "10px 12px",
+              padding: '10px 12px',
               borderRadius: 14,
-              border: "1px solid var(--line)",
-              background: "rgba(12, 17, 29, 0.7)"
+              border: '1px solid var(--line)',
+              background: 'rgba(12, 17, 29, 0.7)',
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-              <span className="badge">{event.kind}</span>
-              <span className="badge">{eventLabel}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <Badge variant="outline" icon={<IconActivity />}>
+                {event.kind}
+              </Badge>
+              <Badge title={eventLabel}>{eventLabel}</Badge>
               <span className="timestamp">{formatTimestamp(event.ts)}</span>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>Task: {event.task}</span>
+              <span style={{ color: 'var(--muted)', fontSize: 12 }}>Task: {event.task}</span>
             </div>
-            <div style={{ fontFamily: "\"IBM Plex Mono\", monospace", fontSize: 12 }}>
+            <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: 12 }}>
               {formatLiveMessage(event.message)}
             </div>
           </div>
-        );
+        )
       })}
     </div>
-    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
       <button
-        className={`chip ${followFeed ? "active" : ""}`}
+        className={`chip ${followFeed ? 'active' : ''}`}
         onClick={() => {
-          setFollowFeed((prev) => {
-            const next = !prev;
+          setFollowFeed(prev => {
+            const next = !prev
             if (next) {
               requestAnimationFrame(() => {
                 if (liveFeedRef.current) {
-                  liveFeedRef.current.scrollTop = 0;
+                  liveFeedRef.current.scrollTop = 0
                 }
-              });
+              })
             }
-            return next;
-          });
+            return next
+          })
         }}
         type="button"
       >
@@ -159,4 +173,4 @@ export const ActivityStreamPanel = ({
       </button>
     </div>
   </section>
-);
+)

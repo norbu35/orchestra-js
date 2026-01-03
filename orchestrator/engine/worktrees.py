@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import shlex
 import subprocess
 import shutil
 import threading
@@ -150,8 +151,28 @@ class WorktreeManager:
                 self._log("error", "worktree.merge.failed", task_id, reason="failed to checkout base branch")
                 return False
 
-            if not _git_merge(repo_root, branch):
+            ok, stdout, stderr, exit_code = _git_merge(repo_root, branch)
+            if not ok:
                 conflicts = _git_unmerged_files(repo_root)
+                self._log_command_result(
+                    task_id,
+                    command=_format_command([
+                        "git",
+                        "-C",
+                        str(repo_root),
+                        "merge",
+                        "--no-ff",
+                        "--no-edit",
+                        branch,
+                    ]),
+                    cwd=repo_root,
+                    exit_code=exit_code,
+                    stdout=stdout,
+                    stderr=stderr,
+                    context_event="worktree.merge.failed",
+                    context_reason="merge conflict or merge failed",
+                    conflicts=conflicts or None,
+                )
                 if conflicts:
                     resolved = _attempt_auto_resolve_merge(repo_root, branch, conflicts)
                     if resolved:
@@ -207,9 +228,16 @@ class WorktreeManager:
         repo_root = _git_repo_root(self.project_root)
         if not repo_root:
             return MergeCheckResult(ok=True)
-        if _git_status(repo_root):
+        base_status = _git_status(repo_root)
+        if base_status:
             reason = "base repo has uncommitted changes"
-            self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
+            self._log(
+                "error",
+                "worktree.merge.preflight.failed",
+                task_id,
+                reason=reason,
+                uncommitted_changes=base_status,
+            )
             return MergeCheckResult(ok=False, reason=reason)
 
         branch = _task_branch(task_id)
@@ -219,21 +247,47 @@ class WorktreeManager:
             return MergeCheckResult(ok=True)
 
         # Preflight by merging base into task branch. Conflicts here imply conflicts on final merge.
-        if _git_status(worktree_root):
+        worktree_status = _git_status(worktree_root)
+        if worktree_status:
             reason = "task worktree has uncommitted changes"
-            self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
+            self._log(
+                "error",
+                "worktree.merge.preflight.failed",
+                task_id,
+                reason=reason,
+                uncommitted_changes=worktree_status,
+            )
             return MergeCheckResult(ok=False, reason=reason)
         if not _git_checkout(worktree_root, branch):
             reason = "failed to checkout task branch"
             self._log("error", "worktree.merge.preflight.failed", task_id, reason=reason)
             return MergeCheckResult(ok=False, reason=reason)
 
-        ok = _git_merge_no_commit(worktree_root, base_branch)
+        ok, stdout, stderr, exit_code = _git_merge_no_commit(worktree_root, base_branch)
         conflicts = _git_unmerged_files(worktree_root) if not ok else []
         _git_merge_abort(worktree_root)
 
         if not ok:
             reason = "merge conflict with base branch"
+            self._log_command_result(
+                task_id,
+                command=_format_command([
+                    "git",
+                    "-C",
+                    str(worktree_root),
+                    "merge",
+                    "--no-ff",
+                    "--no-commit",
+                    base_branch,
+                ]),
+                cwd=worktree_root,
+                exit_code=exit_code,
+                stdout=stdout,
+                stderr=stderr,
+                context_event="worktree.merge.preflight.failed",
+                context_reason=reason,
+                conflicts=conflicts or None,
+            )
             self._log(
                 "error",
                 "worktree.merge.preflight.failed",
@@ -298,6 +352,39 @@ class WorktreeManager:
                     self._log("debug", "worktree.dir.created", None, path=str(dir_path))
                 except Exception as exc:
                     self._log("warn", "worktree.dir.failed", None, path=str(dir_path), error=str(exc))
+
+    def _log_command_result(
+        self,
+        task_id: str | None,
+        *,
+        command: str,
+        cwd: Path,
+        exit_code: int,
+        stdout: str,
+        stderr: str,
+        context_event: str | None = None,
+        context_reason: str | None = None,
+        conflicts: list[str] | None = None,
+    ) -> None:
+        level = "error" if exit_code != 0 else "info"
+        status = "failed" if exit_code != 0 else "succeeded"
+        payload: dict[str, Any] = {
+            "tool": "git",
+            "command": command,
+            "cwd": str(cwd),
+            "exit_code": exit_code,
+            "stdout": stdout,
+            "stderr": stderr,
+            "step": "worktree",
+            "message": f"git command {status} (exit {exit_code})",
+        }
+        if context_event:
+            payload["context_event"] = context_event
+        if context_reason:
+            payload["context_reason"] = context_reason
+        if conflicts:
+            payload["conflicts"] = conflicts
+        self._log(level, "tool.command.result", task_id, **payload)
 
     def _log(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> None:
         if self.store:
@@ -395,14 +482,16 @@ def _git_checkout(repo_root: Path, branch: str) -> bool:
     return code == 0
 
 
-def _git_merge(repo_root: Path, branch: str) -> bool:
-    code, _stdout, _stderr = _run_git(["git", "-C", str(repo_root), "merge", "--no-ff", "--no-edit", branch])
-    return code == 0
+def _git_merge(repo_root: Path, branch: str) -> tuple[bool, str, str, int]:
+    args = ["git", "-C", str(repo_root), "merge", "--no-ff", "--no-edit", branch]
+    code, stdout, stderr = _run_git(args)
+    return code == 0, stdout, stderr, code
 
 
-def _git_merge_no_commit(repo_root: Path, branch: str) -> bool:
-    code, _stdout, _stderr = _run_git(["git", "-C", str(repo_root), "merge", "--no-ff", "--no-commit", branch])
-    return code == 0
+def _git_merge_no_commit(repo_root: Path, branch: str) -> tuple[bool, str, str, int]:
+    args = ["git", "-C", str(repo_root), "merge", "--no-ff", "--no-commit", branch]
+    code, stdout, stderr = _run_git(args)
+    return code == 0, stdout, stderr, code
 
 
 def _git_merge_abort(repo_root: Path) -> None:
@@ -458,6 +547,10 @@ def _git_unmerged_files(repo_root: Path) -> list[str]:
         if status in {"UU", "AA", "DD", "AU", "UA"}:
             conflicts.append(path)
     return conflicts
+
+
+def _format_command(args: list[str]) -> str:
+    return " ".join(shlex.quote(arg) for arg in args)
 
 
 def _phase_commit_message(task_id: str, phase: str) -> str:
