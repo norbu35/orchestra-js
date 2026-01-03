@@ -5,7 +5,7 @@ export function useApi<T>(url: string) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
 
-  const fetch = async () => {
+  const load = async () => {
     setLoading(true)
     setError(null)
     try {
@@ -18,5 +18,5 @@ export function useApi<T>(url: string) {
     }
   }
 
-  return { data, loading, error, fetch }
+  return { data, loading, error, fetch: load }
 }

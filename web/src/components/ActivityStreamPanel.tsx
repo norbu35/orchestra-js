@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import React from "react";
 
 import { EVENT_TYPE_LABELS, FEED_FILTERS } from "../lib/constants";
 import { formatTimestamp } from "../lib/format";
@@ -8,6 +9,7 @@ import type { LiveEvent } from "../lib/types";
 type ActivityStreamPanelProps = {
   streamConnected: boolean;
   pollHealthy: boolean;
+  activitySummary?: string;
   feedFilter: string;
   setFeedFilter: (value: string) => void;
   feedFilters: Record<FeedFilterId, boolean>;
@@ -20,12 +22,13 @@ type ActivityStreamPanelProps = {
   liveFeedRef: RefObject<HTMLDivElement | null>;
   followFeed: boolean;
   setFollowFeed: (value: boolean | ((prev: boolean) => boolean)) => void;
-  formatLiveMessage: (raw: string) => JSX.Element;
+  formatLiveMessage: (raw: string) => React.ReactElement;
 };
 
 export const ActivityStreamPanel = ({
   streamConnected,
   pollHealthy,
+  activitySummary,
   feedFilter,
   setFeedFilter,
   feedFilters,
@@ -51,9 +54,12 @@ export const ActivityStreamPanel = ({
           </span>
           <span className={`live-indicator ${pollHealthy ? "on" : "off"}`}>
             <span className="live-dot" />
-            Polling
+            Orchestrator
           </span>
         </div>
+        {activitySummary && (
+          <span style={{ color: "var(--muted)", fontSize: 12 }}>{activitySummary}</span>
+        )}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <div className="chip-group">

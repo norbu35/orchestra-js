@@ -22,6 +22,7 @@ type TaskBoardSectionProps = {
   toggleTaskDetails: (taskId: string) => void;
   retryTask: (taskId: string) => void;
   viewLogsForTask: (taskId: string) => void;
+  viewTimelineForTask: (taskId: string) => void;
 };
 
 const renderTaskList = (value: unknown, emptyLabel = "None") => {
@@ -46,7 +47,8 @@ export const TaskBoardSection = ({
   expandedTasks,
   toggleTaskDetails,
   retryTask,
-  viewLogsForTask
+  viewLogsForTask,
+  viewTimelineForTask
 }: TaskBoardSectionProps) => (
   <section className="panel">
     <h2>Task Board</h2>
@@ -80,7 +82,7 @@ export const TaskBoardSection = ({
               <div style={{ fontWeight: 600 }}>
                 {task.id} — {task.title}
               </div>
-              <div className="task-meta">
+                  <div className="task-meta">
                 {task.lastUpdatedAt ? (
                   <>
                     <span>Updated {task.lastUpdatedAgo} ago</span>
@@ -95,6 +97,13 @@ export const TaskBoardSection = ({
                   onClick={() => viewLogsForTask(task.id)}
                 >
                   View logs
+                </button>
+                <button
+                  className="link-button"
+                  type="button"
+                  onClick={() => viewTimelineForTask(task.id)}
+                >
+                  Timeline
                 </button>
               </div>
               <div className="progress-bar" aria-label={`Progress ${task.progress}%`}>

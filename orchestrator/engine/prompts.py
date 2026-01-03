@@ -11,6 +11,7 @@ def build_prompt(
     task: dict[str, Any],
     artifacts_dir: Path,
     project_root: Path,
+    workspace_dir: Path,
     tests_dir: Path,
     docs_dir: Path,
     extra_context: str | None = None,
@@ -25,8 +26,6 @@ def build_prompt(
     test_names = task.get("test_names", []) or task.get("payload", {}).get("test_names", [])
     test_notes = task.get("test_notes", "") or task.get("payload", {}).get("test_notes", "")
 
-    artifact_dir = artifacts_dir / task_id
-    artifact_dir_display = _rel_or_abs(artifact_dir, project_root)
     artifact_file = {
         Phase.IMPLEMENT: "RESULT_ARTISAN.yaml",
         Phase.REVIEW: "REVIEW_INQUISITOR.yaml",
@@ -34,14 +33,17 @@ def build_prompt(
         Phase.QA: "QA_SABATEUR.yaml",
         Phase.DOCS: "DOCS_SCRIBE.yaml",
     }[phase]
-    artifact_file_display = str((artifact_dir / artifact_file).resolve())
+    artifact_file_display = str((artifacts_dir / task_id / artifact_file).resolve())
 
-    tests_dir_display = _rel_or_abs(tests_dir, project_root)
-    docs_dir_display = _rel_or_abs(docs_dir, project_root)
+    workspace_dir_display = str(workspace_dir.resolve())
+    tests_dir_display = str(tests_dir.resolve())
+    docs_dir_display = str(docs_dir.resolve())
     header = [
         f"You are {phase_agent(phase)}.",
         "Follow your agent instructions and write the required artifact YAML file.",
         f"Artifact file: {artifact_file_display}",
+        f"Project root: {str(project_root.resolve())}",
+        f"Workspace directory: {workspace_dir_display}",
         f"Tests directory: {tests_dir_display}",
         "Use only the Tests directory above. Do NOT create separate test/ or tests/ folders.",
         f"Docs directory: {docs_dir_display}",

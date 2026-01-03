@@ -66,6 +66,7 @@ class PromptBuilder:
             task,
             self.artifacts_dir,
             self.project_root,
+            workspace_dir,
             tests_dir,
             docs_dir,
             extra_context=extra_context,

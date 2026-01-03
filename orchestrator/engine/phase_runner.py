@@ -1,8 +1,10 @@
+"""Phase runner for executing individual task phases with enhanced logging."""
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -11,7 +13,10 @@ from engine.artifacts import artifact_path
 from infra.llm_client import LLMClient
 from engine.prompt_builder import PromptBuilder
 from engine.state_machine import Phase, StateMachine
-from infra.store import Store
+from infra.store import Store, generate_correlation_id
+from infra.token_helper import extract_token_info
+from infra.error_classification import classify_error, ErrorType, ErrorCategory, get_error_type_name, get_error_category_name
+from planning.tests_manifest import load_tests_manifest, resolve_tests_manifest_path
 
 logger = logging.getLogger("orchestrator.phase")
 
@@ -24,12 +29,14 @@ class PhaseRunner:
         state_machine: StateMachine,
         prompt_builder: PromptBuilder,
         max_phase_attempts: int,
+        artifact_wait_seconds: int = 0,
     ) -> None:
         self.store = store
         self.opencode = opencode_client
         self.state_machine = state_machine
         self.prompt_builder = prompt_builder
         self.max_phase_attempts = max_phase_attempts
+        self.artifact_wait_seconds = max(0, int(artifact_wait_seconds))
         self.tests_manifest: dict[str, Any] | None = None
 
     def update_tests_manifest(self, path: Path, manifest: dict[str, Any] | None) -> None:
@@ -40,7 +47,7 @@ class PhaseRunner:
         self,
         task: dict[str, Any],
         phase: Phase,
-        sem: asyncio.Semaphore | None,
+        sem: asyncio.Semaphore | None = None,
         workspace_dir: Path | None = None,
         tests_dir: Path | None = None,
         docs_dir: Path | None = None,
@@ -119,6 +126,7 @@ class PhaseRunner:
             "in_progress",
             artifact_path_str,
         )
+        correlation_id = generate_correlation_id(task_id, phase.value, attempt)
         self.store.update_status(task_id, "in_progress", blocked_reason=None, retry_at=None)
         payload = task.get("payload", task)
         self.store.add_log_event(
@@ -128,10 +136,13 @@ class PhaseRunner:
             step=phase.value,
             phase=phase.value,
             attempt=attempt,
+            correlation_id=correlation_id,
             task_title=payload.get("title") if isinstance(payload, dict) else None,
             model_provider=model_provider,
             model_id=model_id,
         )
+
+        opencode_start = time.time()
 
         try:
             prompt = self.prompt_builder.build(
@@ -159,15 +170,44 @@ class PhaseRunner:
                 message = result.error or "opencode error"
                 if result.body:
                     message = f"{message}\n{result.body}"
-                if _is_transient_error(message):
-                    if self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
+                error_type, error_category, retryable = classify_error(message)
+                if error_category in [ErrorCategory.TRANSIENT, ErrorCategory.TIMEOUT]:
+                    if await self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
                         return
-                    self.store.add_agent_log("opencode_warn", message, task_id)
+                    self.store.add_agent_log(
+                        "opencode_warn",
+                        message,
+                        task_id,
+                        phase=phase.value,
+                        agent_name=phase_agent_name(phase),
+                        model_provider=model_provider,
+                        model_id=model_id,
+                        correlation_id=correlation_id,
+                        duration_ms=int((time.time() - opencode_start) * 1000),
+                        attempt=attempt,
+                        error_type=get_error_type_name(error_type),
+                        error_category=get_error_category_name(error_category),
+                        retryable=retryable,
+                    )
                     self._schedule_retry(run_id, task_id, artifact_path_str, message, attempt, phase)
                     return
-                if self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
+                if await self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
                     return
-                self.store.add_agent_log("opencode_error", message, task_id)
+                self.store.add_agent_log(
+                    "opencode_error",
+                    message,
+                    task_id,
+                    phase=phase.value,
+                    agent_name=phase_agent_name(phase),
+                    model_provider=model_provider,
+                    model_id=model_id,
+                    correlation_id=correlation_id,
+                    duration_ms=int((time.time() - opencode_start) * 1000),
+                    attempt=attempt,
+                    error_type=get_error_type_name(error_type),
+                    error_category=get_error_category_name(error_category),
+                    retryable=retryable,
+                )
                 if self._abort_if_stopped(task_id, run_id, artifact_path_str):
                     return
                 self.store.update_task_run_status(run_id, "blocked", artifact_path_str, message)
@@ -182,11 +222,40 @@ class PhaseRunner:
                 )
                 return
 
-            if self._log_opencode_response(task_id, result.text, phase):
-                if self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
+            parsed: dict[str, Any] | None = None
+            if result.text:
+                try:
+                    parsed = json.loads(result.text)
+                except json.JSONDecodeError:
+                    parsed = None
+            is_timeout = isinstance(parsed, dict) and bool(parsed.get("timed_out"))
+            if is_timeout:
+                if await self._complete_if_artifact_valid(run_id, task_id, artifact_path_str, phase):
                     return
                 if self._abort_if_stopped(task_id, run_id, artifact_path_str):
                     return
+                self.store.add_agent_log(
+                    "opencode_warn",
+                    "agent response timed out; agent may still be running",
+                    task_id,
+                    phase=phase.value,
+                    agent_name=phase_agent_name(phase),
+                    model_provider=model_provider,
+                    model_id=model_id,
+                    correlation_id=correlation_id,
+                    duration_ms=int((time.time() - opencode_start) * 1000),
+                    attempt=attempt,
+                    is_timeout=True,
+                )
+                self.store.add_log_event(
+                    "warn",
+                    "phase.response.timed_out",
+                    task_id,
+                    step=phase.value,
+                    phase=phase.value,
+                    attempt=attempt,
+                    correlation_id=correlation_id,
+                )
                 self._schedule_retry(
                     run_id,
                     task_id,
@@ -197,26 +266,56 @@ class PhaseRunner:
                 )
                 return
 
+            try:
+                token_info = extract_token_info(result.text)
+            except Exception:
+                token_info = {}
+            tokens_in = token_info.get("tokens_in", 0)
+            tokens_out = token_info.get("tokens_out", 0)
+            self.store.add_agent_log(
+                "opencode",
+                message=result.text or "",
+                task_id=task_id,
+                phase=phase.value,
+                agent_name=phase_agent_name(phase),
+                model_provider=model_provider,
+                model_id=model_id,
+                correlation_id=correlation_id,
+                tokens_in=tokens_in if tokens_in else None,
+                tokens_out=tokens_out if tokens_out else None,
+                duration_ms=int((time.time() - opencode_start) * 1000),
+                attempt=attempt,
+            )
+
             artifact = self.state_machine.load_artifacts(task_id)
             phase_artifact = _phase_artifact(artifact, phase)
             if not phase_artifact or not phase_artifact.valid:
-                reason = f"{phase.value} artifact missing or invalid"
+                waited = await self._wait_for_phase_artifact(task_id, phase, run_id, artifact_path_str)
+                if waited is not None:
+                    if self._abort_if_stopped(task_id, run_id, artifact_path_str):
+                        return
+                    self._mark_phase_complete(run_id, task_id, artifact_path_str, phase, waited)
+                    return
+
                 if self._abort_if_stopped(task_id, run_id, artifact_path_str):
                     return
-                self.store.update_task_run_status(
-                    run_id,
-                    "blocked",
-                    artifact_path_str,
-                    "artifact missing or invalid",
-                )
-                self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+                reason = f"{phase.value} artifact missing or invalid"
                 self.store.add_log_event(
-                    "error",
-                    "phase.artifact.invalid",
+                    "warn",
+                    "phase.artifact.missing_or_invalid",
                     task_id,
                     step=phase.value,
                     phase=phase.value,
                     reason=reason,
+                    waited_seconds=self.artifact_wait_seconds or None,
+                )
+                self._schedule_retry(
+                    run_id,
+                    task_id,
+                    artifact_path_str,
+                    "artifact missing or invalid",
+                    attempt,
+                    phase,
                 )
                 return
 
@@ -226,7 +325,22 @@ class PhaseRunner:
         except Exception as exc:
             if self._abort_if_stopped(task_id, run_id, artifact_path_str):
                 return
-            self.store.add_agent_log("opencode_error", f"Unhandled error: {exc}", task_id)
+            error_type, error_category, retryable = classify_error(str(exc))
+            self.store.add_agent_log(
+                "opencode_error",
+                f"Unhandled error: {exc}",
+                task_id,
+                phase=phase.value,
+                agent_name=phase_agent_name(phase),
+                model_provider=model_provider,
+                model_id=model_id,
+                correlation_id=correlation_id,
+                duration_ms=int((time.time() - opencode_start) * 1000),
+                attempt=attempt,
+                error_type=get_error_type_name(error_type),
+                error_category=get_error_category_name(error_category),
+                retryable=retryable,
+            )
             self.store.update_task_run_status(run_id, "blocked", artifact_path_str, str(exc))
             reason = f"{phase.value} failed"
             self.store.update_status(task_id, "blocked", blocked_reason=str(exc), retry_at=None)
@@ -237,31 +351,6 @@ class PhaseRunner:
         if not latest:
             return 1
         return int(latest["attempt"]) + 1
-
-    def _log_opencode_response(self, task_id: str, text: str | None, phase: Phase) -> bool:
-        if not text:
-            return False
-        try:
-            parsed = json.loads(text)
-            if isinstance(parsed, dict) and parsed.get("timed_out"):
-                self.store.add_agent_log(
-                    "opencode_warn",
-                    "agent response timed out; agent may still be running",
-                    task_id,
-                )
-                self.store.add_log_event(
-                    "warn",
-                    "phase.response.timed_out",
-                    task_id,
-                    step=phase.value,
-                    phase=phase.value,
-                )
-                return True
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=True, sort_keys=True)
-            self.store.add_agent_log("opencode", pretty, task_id)
-        except json.JSONDecodeError:
-            self.store.add_agent_log("opencode", text, task_id)
-        return False
 
     def _schedule_retry(
         self,
@@ -299,7 +388,28 @@ class PhaseRunner:
             return True
         return False
 
-    def _complete_if_artifact_valid(
+    async def _wait_for_phase_artifact(
+        self,
+        task_id: str,
+        phase: Phase,
+        run_id: int,
+        artifact_path_str: str,
+    ) -> Any | None:
+        if self.artifact_wait_seconds <= 0:
+            return None
+
+        deadline = time.monotonic() + self.artifact_wait_seconds
+        while time.monotonic() < deadline:
+            if self._abort_if_stopped(task_id, run_id, artifact_path_str):
+                return None
+            artifacts = self.state_machine.load_artifacts(task_id)
+            phase_artifact = _phase_artifact(artifacts, phase)
+            if phase_artifact and getattr(phase_artifact, "valid", False):
+                return phase_artifact
+            await asyncio.sleep(0.5)
+        return None
+
+    async def _complete_if_artifact_valid(
         self,
         run_id: int,
         task_id: str,
@@ -308,6 +418,8 @@ class PhaseRunner:
     ) -> bool:
         artifact = self.state_machine.load_artifacts(task_id)
         phase_artifact = _phase_artifact(artifact, phase)
+        if not phase_artifact or not phase_artifact.valid:
+            phase_artifact = await self._wait_for_phase_artifact(task_id, phase, run_id, artifact_path_str)
         if not phase_artifact or not phase_artifact.valid:
             return False
         self._mark_phase_complete(run_id, task_id, artifact_path_str, phase, phase_artifact)
@@ -353,20 +465,6 @@ def _phase_artifact(artifacts: Any, phase: Phase):
         Phase.QA: artifacts.qa,
         Phase.DOCS: artifacts.docs,
     }[phase]
-
-
-def _is_transient_error(message: str) -> bool:
-    lowered = message.lower()
-    tokens = (
-        "timeout",
-        "timed out",
-        "temporarily",
-        "connection",
-        "unavailable",
-        "rate limit",
-        "rate-limit",
-    )
-    return any(token in lowered for token in tokens)
 
 
 def _retry_delay_seconds(attempt: int) -> int:

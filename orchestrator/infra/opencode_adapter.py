@@ -3,9 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any
-
-from opencode_ai import Opencode
 
 from infra.llm_client import AgentResponse, LLMClient
 
@@ -23,11 +22,17 @@ class OpencodeAdapter(LLMClient):
         timeout: int = 600,
     ) -> None:
         self.base_url = base_url
-        self.client = Opencode(base_url=base_url, timeout=timeout)
+        from opencode_ai import Opencode
+
+        # Disable SDK-level retries: chat/message creation is not idempotent and
+        # retries can create duplicate user messages (duplicate prompts) in a
+        # single session. Orchestrator-level phase retries handle resiliency.
+        self.client = Opencode(base_url=base_url, timeout=timeout, max_retries=0)
         self.directory = directory
         self.model_provider = model_provider or ""
         self.model_id = model_id or ""
         self.wait_seconds = wait_seconds
+        self.timeout = timeout
         logger.info(f"OpencodeAdapter initialized: url={base_url}, timeout={timeout}, wait={wait_seconds}s")
 
     def run_agent(
@@ -58,6 +63,10 @@ class OpencodeAdapter(LLMClient):
             query: dict[str, Any] | None = None
             effective_directory = directory or self.directory
             if effective_directory:
+                try:
+                    Path(effective_directory).expanduser().mkdir(parents=True, exist_ok=True)
+                except Exception as exc:
+                    logger.warning(f"Task {task_id}: Failed to ensure directory exists: {effective_directory}: {exc}")
                 query = {"directory": effective_directory}
             if agent:
                 query = (query or {}) | {"agent": agent}
@@ -115,6 +124,11 @@ class OpencodeAdapter(LLMClient):
                 chat_extra_body["reasoning_split"] = True
                 thinking_enabled = True
 
+            # Add reasoning effort for OpenAI models (especially gpt-5.2-pro)
+            if provider_key == "openai" and model_key == "gpt-5.2-pro":
+                chat_extra_body["reasoningEffort"] = "xhigh"
+                logger.debug(f"Task {task_id}: Set reasoningEffort=xhigh for gpt-5.2-pro")
+
             if thinking_enabled:
                 logger.debug(f"Task {task_id}: Thinking capability enabled for {provider_key}/{model_key}")
 
@@ -122,19 +136,36 @@ class OpencodeAdapter(LLMClient):
             logger.info(f"Task {task_id}: Sending chat message to session {session_id} (prompt: {prompt_length} chars)")
 
             chat_start = time.time()
-            response = self.client.session.chat(
-                session_id,
-                provider_id=effective_provider,
-                model_id=effective_model_id,
-                parts=[{"type": "text", "text": prompt_text}],
-                extra_body=chat_extra_body if chat_extra_body else None,
-                extra_query=query,
-            )
+            response = None
+            try:
+                raw_response = self.client.session.with_raw_response.chat(
+                    session_id,
+                    provider_id=effective_provider,
+                    model_id=effective_model_id,
+                    parts=[{"type": "text", "text": prompt_text}],
+                    extra_body=chat_extra_body if chat_extra_body else None,
+                    extra_query=query,
+                    timeout=min(30, self.timeout),
+                )
+                response_text = raw_response.http_response.text
+                if response_text and response_text.strip():
+                    try:
+                        response = json.loads(response_text)
+                    except json.JSONDecodeError:
+                        logger.debug(f"Task {task_id}: Chat response not JSON, will poll for results")
+                else:
+                    logger.debug(f"Task {task_id}: Chat API returned empty response, will poll for results")
+            except Exception as e:
+                logger.debug(f"Task {task_id}: Chat API exception (will poll for results): {e}")
             chat_duration = time.time() - chat_start
             logger.debug(f"Task {task_id}: Chat response received in {chat_duration:.2f}s")
 
             # Retrieve latest message (immediate or poll)
-            latest = _latest_from_response(response) or self._poll_latest_message(session_id, query, task_id)
+            latest = None
+            if response is not None:
+                latest = _latest_from_response(response)
+            if latest is None:
+                latest = self._poll_latest_message(session_id, query, task_id)
 
             poll_count = 0
             if latest is None:
@@ -219,9 +250,9 @@ class OpencodeAdapter(LLMClient):
 
             if messages is None:
                 if poll_error:
-                    logger.trace(f"Task {task_id}: Poll #{poll_count} error: {poll_error}")
+                    logger.debug(f"Task {task_id}: Poll #{poll_count} error: {poll_error}")
                 else:
-                    logger.trace(f"Task {task_id}: Poll #{poll_count}: no messages yet")
+                    logger.debug(f"Task {task_id}: Poll #{poll_count}: no messages yet")
 
             items = _extract_items(messages)
             assistant = _latest_assistant_message(items)
@@ -263,21 +294,103 @@ def _latest_assistant_message(items: list[dict[str, Any]]) -> dict[str, Any] | N
     assistants = [item for item in items if _get_nested(item, ["info", "role"]) == "assistant"]
     if not assistants:
         return None
+
     assistants.sort(key=lambda m: _get_nested(m, ["info", "time", "created"]) or 0)
-    last = assistants[-1]
-    parts = last.get("parts", [])
-    text = "\n".join(
-        part.get("text", "") for part in parts if isinstance(part, dict) and part.get("type") == "text"
+    newest = assistants[-1]
+    if _has_incomplete_tool_call(newest):
+        return None
+    completed = _get_nested(newest, ["info", "time", "completed"])
+    if not completed:
+        return None
+
+    latest = dict(newest)
+    latest["message_id"] = _get_nested(newest, ["info", "id"])
+    latest["created"] = _get_nested(newest, ["info", "time", "created"])
+    latest["text"] = _extract_message_text(newest)
+    latest["providerID"] = _get_nested(newest, ["info", "providerID"]) or _get_nested(
+        newest, ["info", "model", "providerID"]
     )
-    completed = _get_nested(last, ["info", "time", "completed"])
-    latest = dict(last)
-    latest["message_id"] = _get_nested(last, ["info", "id"])
-    latest["created"] = _get_nested(last, ["info", "time", "created"])
-    latest["text"] = text
-    latest["providerID"] = _get_nested(last, ["info", "providerID"]) or _get_nested(last, ["info", "model", "providerID"])
-    latest["modelID"] = _get_nested(last, ["info", "modelID"]) or _get_nested(last, ["info", "model", "modelID"])
+    latest["modelID"] = _get_nested(newest, ["info", "modelID"]) or _get_nested(
+        newest, ["info", "model", "modelID"]
+    )
     latest["completed"] = completed
     return latest
+
+
+def _has_incomplete_tool_call(message: dict[str, Any]) -> bool:
+    parts = message.get("parts")
+    if not isinstance(parts, list):
+        return False
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        if part.get("type") != "tool":
+            continue
+        state = part.get("state")
+        if not isinstance(state, dict):
+            return True
+        status = state.get("status")
+        if status != "completed":
+            return True
+    return False
+
+
+def _extract_message_text(message: dict[str, Any]) -> str:
+    parts = message.get("parts")
+    text = _extract_text_from_content(parts)
+    if text:
+        return text
+
+    content = message.get("content")
+    text = _extract_text_from_content(content)
+    if text:
+        return text
+
+    for key in ("text", "data"):
+        value = message.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, dict):
+            nested = value.get("text") or value.get("content")
+            if isinstance(nested, str) and nested.strip():
+                return nested.strip()
+
+    return ""
+
+
+def _extract_text_from_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, dict):
+        candidate = content.get("text") or content.get("content") or content.get("data")
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+        if isinstance(candidate, list):
+            return _extract_text_from_content(candidate)
+    if isinstance(content, list):
+        chunks: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                if part.strip():
+                    chunks.append(part.strip())
+                continue
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") in {"text", "reasoning"}:
+                value = part.get("text")
+                if isinstance(value, str) and value.strip():
+                    chunks.append(value.strip())
+                continue
+            candidate = part.get("content") or part.get("text") or part.get("data")
+            if isinstance(candidate, str) and candidate.strip():
+                chunks.append(candidate.strip())
+                continue
+            if isinstance(candidate, dict):
+                nested = candidate.get("text") or candidate.get("content")
+                if isinstance(nested, str) and nested.strip():
+                    chunks.append(nested.strip())
+        return "\n".join(chunks).strip()
+    return ""
 
 
 def _latest_from_response(response: Any) -> dict[str, Any] | None:

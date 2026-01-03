@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -8,6 +9,7 @@ import yaml
 
 from planning.plan_io import parse_plan_text
 from planning.plan_validation import PlanValidationError
+from planning.tests_manifest import manifest_commands_by_type, manifest_naming_by_type
 
 
 def extract_latest_message_text(result_text: str | None) -> str | None:
@@ -26,17 +28,31 @@ def extract_latest_message_text(result_text: str | None) -> str | None:
 
 
 def extract_yaml_from_text(text: str) -> str | None:
-    fence = "```"
-    if fence in text:
-        parts = text.split(fence)
-        for i in range(len(parts) - 1):
-            block = parts[i + 1]
-            if block.lstrip().startswith("yaml"):
-                block = block.lstrip()[4:]
-            block_text = block.strip()
-            if block_text:
-                return block_text
-    return text.strip() if text.strip() else None
+    stripped = text.strip()
+    if not stripped:
+        return None
+
+    fence_re = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]+)?\s*\n(?P<body>.*?)```", re.DOTALL)
+    candidates: list[tuple[str, str]] = []
+    for match in fence_re.finditer(text):
+        lang = (match.group("lang") or "").strip().lower()
+        body = (match.group("body") or "").strip()
+        if body:
+            candidates.append((lang, body))
+
+    # Prefer explicit YAML/YML blocks.
+    for lang, body in candidates:
+        if lang in {"yaml", "yml"}:
+            return body
+
+    # Otherwise, choose the first block that parses into a mapping payload.
+    for _lang, body in candidates:
+        parsed = parse_plan_text(body)
+        if isinstance(parsed, dict) and any(key in parsed for key in ("tasks", "critical_path", "requirement_coverage")):
+            return body
+
+    # Fall back to the raw text (some models return plain YAML without fences).
+    return stripped
 
 
 def merge_repaired_tasks(
@@ -105,31 +121,27 @@ def build_plan_repair_prompt(
         f"- {err.task_id or '<unknown>'}: {err.field} {err.message}".strip()
         for err in errors
     ]
-    manifest_text = yaml.safe_dump(manifest, sort_keys=False) if manifest else "(missing)"
+    manifest_summary = {
+        "commands_by_type": manifest_commands_by_type(manifest),
+        "naming_by_type": manifest_naming_by_type(manifest),
+    }
+    manifest_text = yaml.safe_dump(manifest_summary, sort_keys=False).strip() if manifest else "(missing)"
     tasks = plan.get("tasks")
     if isinstance(tasks, list) and invalid_ids:
         invalid_tasks = [
-            task for task in tasks if isinstance(task, dict) and task.get("id") in invalid_ids
+            task for task in tasks if isinstance(task, dict) and str(task.get("id")) in invalid_ids
         ]
     else:
         invalid_tasks = []
     invalid_tasks_text = yaml.safe_dump({"tasks": invalid_tasks}, sort_keys=False).strip()
-    critical_path_text = yaml.safe_dump(
-        {"critical_path": plan.get("critical_path", [])}, sort_keys=False
-    ).strip()
-    requirement_coverage_text = yaml.safe_dump(
-        {"requirement_coverage": plan.get("requirement_coverage", [])}, sort_keys=False
-    ).strip()
     return "\n".join(
         [
             "You are STRATEGIST. Repair only the invalid tasks so the plan passes validation.",
             "Requirements:",
-            "- Output YAML with top-level keys: tasks, critical_path, requirement_coverage (include only what you change).",
+            "- Output YAML with top-level key: tasks (include only what you change).",
             "- Include only the tasks that need changes (by id) under tasks.",
             "- Do not change task IDs, dependencies, or scope.",
             "- You may fix: acceptance_criteria, tests_required/test_names/test_notes, requirement_refs, design_refs, estimate_days, on_critical_path.",
-            "- If you change on_critical_path flags, update critical_path accordingly.",
-            "- If you change requirement_refs, update requirement_coverage accordingly.",
             "- Each acceptance_criteria item must be an object with:",
             "  - criterion: string",
             "  - verify: { type: command|outcome, value: <string>, expect: <string optional> }",
@@ -149,16 +161,6 @@ def build_plan_repair_prompt(
             "Invalid tasks excerpt:",
             "```yaml",
             invalid_tasks_text,
-            "```",
-            "",
-            "Current critical_path:",
-            "```yaml",
-            critical_path_text,
-            "```",
-            "",
-            "Current requirement_coverage:",
-            "```yaml",
-            requirement_coverage_text,
             "```",
         ]
     )

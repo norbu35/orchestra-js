@@ -7,9 +7,22 @@ from pathlib import Path
 from typing import Any, Generator
 
 from .event_bus import EventBus
+# from .event_deduplication import get_deduplicator, check_and_log_event  # Temporarily disabled due to import issues
 
 
 UNSET = object()
+
+
+def generate_correlation_id(task_id: str, phase: str | None = None, attempt: int | None = None) -> str:
+    """Generate a unique correlation ID for tracing."""
+    parts = [task_id]
+    if phase:
+        parts.append(phase)
+    if attempt is not None:
+        parts.append(str(attempt))
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")[:-3]
+    parts.append(timestamp)
+    return "-".join(parts)
 
 
 class Store:
@@ -75,12 +88,28 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts DATETIME DEFAULT CURRENT_TIMESTAMP,
                     task_id TEXT,
+                    phase TEXT,
+                    agent_name TEXT,
+                    model_provider TEXT,
+                    model_id TEXT,
                     source TEXT NOT NULL,
-                    message TEXT NOT NULL
+                    prompt_summary TEXT,
+                    message TEXT NOT NULL,
+                    opencode_session_id TEXT,
+                    correlation_id TEXT,
+                    error_type TEXT,
+                    error_category TEXT,
+                    retryable INTEGER DEFAULT 0,
+                    tokens_in INTEGER,
+                    tokens_out INTEGER,
+                    duration_ms INTEGER,
+                    attempt INTEGER,
+                    is_timeout INTEGER DEFAULT 0
                 );
                 """
             )
             self._ensure_task_columns(conn)
+            self._ensure_agent_log_columns(conn)
             self._ensure_indexes(conn)
 
     def _ensure_indexes(self, conn: sqlite3.Connection) -> None:
@@ -90,6 +119,7 @@ class Store:
             ("idx_task_runs_task_id", "task_runs", "task_id"),
             ("idx_logs_task_id", "logs", "task_id"),
             ("idx_agent_logs_task_id", "agent_logs", "task_id"),
+            ("idx_agent_logs_correlation", "agent_logs", "correlation_id"),
         ]
         for idx_name, table, column in indexes:
             try:
@@ -103,6 +133,33 @@ class Store:
             conn.execute("ALTER TABLE tasks ADD COLUMN blocked_reason TEXT")
         if "retry_at" not in columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN retry_at DATETIME")
+
+    def _ensure_agent_log_columns(self, conn: sqlite3.Connection) -> None:
+        """Add new columns to agent_logs table if they don't exist."""
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(agent_logs)").fetchall()}
+        new_columns = [
+            ("phase", "TEXT"),
+            ("agent_name", "TEXT"),
+            ("model_provider", "TEXT"),
+            ("model_id", "TEXT"),
+            ("prompt_summary", "TEXT"),
+            ("opencode_session_id", "TEXT"),
+            ("correlation_id", "TEXT"),
+            ("error_type", "TEXT"),
+            ("error_category", "TEXT"),
+            ("retryable", "INTEGER DEFAULT 0"),
+            ("tokens_in", "INTEGER"),
+            ("tokens_out", "INTEGER"),
+            ("duration_ms", "INTEGER"),
+            ("attempt", "INTEGER"),
+            ("is_timeout", "INTEGER DEFAULT 0"),
+        ]
+        for col_name, col_type in new_columns:
+            if col_name not in columns:
+                try:
+                    conn.execute(f"ALTER TABLE agent_logs ADD COLUMN {col_name} {col_type}")
+                except sqlite3.OperationalError:
+                    pass
 
     def upsert_task(self, task_id: str, status: str, payload: dict, depends_on: list[str]) -> None:
         with self._conn() as conn:
@@ -160,21 +217,44 @@ class Store:
 
     def list_tasks(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
-            rows = conn.execute(
+            task_rows = conn.execute(
                 "SELECT id, status, payload, depends_on, blocked_reason, retry_at FROM tasks"
             ).fetchall()
-        tasks = []
-        for r in rows:
-            task_id = r[0]
-            active = self.get_active_run(task_id)
+            run_rows = conn.execute(
+                """
+                SELECT id, task_id, phase, attempt, status, artifact_path
+                FROM task_runs
+                WHERE status = 'in_progress'
+                ORDER BY id DESC
+                """
+            ).fetchall()
+
+        active_by_task: dict[str, dict[str, Any]] = {}
+        for run in run_rows:
+            task_id = run[1]
+            if task_id in active_by_task:
+                continue
+            active_by_task[task_id] = {
+                "id": run[0],
+                "task_id": run[1],
+                "phase": run[2],
+                "attempt": run[3],
+                "status": run[4],
+                "artifact_path": run[5],
+            }
+
+        tasks: list[dict[str, Any]] = []
+        for row in task_rows:
+            task_id = row[0]
+            active = active_by_task.get(task_id)
             tasks.append(
                 {
                     "id": task_id,
-                    "status": r[1],
-                    "payload": json.loads(r[2]),
-                    "depends_on": json.loads(r[3]),
-                    "blocked_reason": r[4],
-                    "retry_at": r[5],
+                    "status": row[1],
+                    "payload": json.loads(row[2]),
+                    "depends_on": json.loads(row[3]),
+                    "blocked_reason": row[4],
+                    "retry_at": row[5],
                     "current_phase": active.get("phase") if active else None,
                     "current_phase_status": active.get("status") if active else None,
                 }
@@ -483,45 +563,120 @@ class Store:
             for r in rows
         ]
 
-    def add_agent_log(self, source: str, message: str, task_id: str | None = None) -> None:
+    def add_agent_log(
+        self,
+        source: str,
+        message: str,
+        task_id: str | None = None,
+        phase: str | None = None,
+        agent_name: str | None = None,
+        model_provider: str | None = None,
+        model_id: str | None = None,
+        prompt_summary: str | None = None,
+        opencode_session_id: str | None = None,
+        correlation_id: str | None = None,
+        error_type: str | None = None,
+        error_category: str | None = None,
+        retryable: bool | None = None,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
+        duration_ms: int | None = None,
+        attempt: int | None = None,
+        is_timeout: bool = False,
+    ) -> None:
         ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        retryable_int = 1 if retryable else 0
+        tokens_in_val = tokens_in if tokens_in is not None else None
+        tokens_out_val = tokens_out if tokens_out is not None else None
+        duration_ms_val = duration_ms if duration_ms is not None else None
+        attempt_val = attempt if attempt is not None else None
+
         with self._conn() as conn:
             cur = conn.execute(
-                "INSERT INTO agent_logs (ts, task_id, source, message) VALUES (?, ?, ?, ?)",
-                (ts, task_id, source, message),
+                """
+                INSERT INTO agent_logs (
+                    ts, task_id, phase, agent_name, model_provider, model_id,
+                    source, prompt_summary, message, opencode_session_id,
+                    correlation_id, error_type, error_category, retryable,
+                    tokens_in, tokens_out, duration_ms, attempt, is_timeout
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts, task_id, phase, agent_name, model_provider, model_id,
+                    source, prompt_summary, message, opencode_session_id,
+                    correlation_id, error_type, error_category,
+                    retryable_int, tokens_in_val, tokens_out_val, duration_ms_val, attempt_val,
+                    1 if is_timeout else 0,
+                ),
             )
             log_id = cur.lastrowid
         if self.log_dir:
-            log_line = f"{ts} {source.upper()} {task_id or '-'} {message}\n"
+            log_line = f"{ts} {source.upper()} {task_id or '-'} {phase or '-'} {agent_name or '-'} {message}\n"
             log_file = self.log_dir / "agent.log"
             with log_file.open("a", encoding="utf-8") as f:
                 f.write(log_line)
-        
+
         if self.event_bus:
             self.event_bus.publish("agent_log_added", {
                 "id": log_id,
                 "ts": ts,
                 "task_id": task_id,
+                "phase": phase,
+                "agent_name": agent_name,
+                "model_provider": model_provider,
+                "model_id": model_id,
                 "source": source,
-                "message": message
+                "prompt_summary": prompt_summary,
+                "message": message,
+                "opencode_session_id": opencode_session_id,
+                "correlation_id": correlation_id,
+                "error_type": error_type,
+                "error_category": error_category,
+                "retryable": retryable,
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "duration_ms": duration_ms,
+                "attempt": attempt,
+                "is_timeout": is_timeout,
             })
 
     def list_agent_logs(self, limit: int = 200) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT id, ts, task_id, source, message FROM agent_logs ORDER BY id DESC LIMIT ?",
+                """
+                SELECT id, ts, task_id, phase, agent_name, model_provider, model_id,
+                       source, prompt_summary, message, opencode_session_id, correlation_id,
+                       error_type, error_category, retryable, tokens_in, tokens_out,
+                       duration_ms, attempt, is_timeout
+                FROM agent_logs ORDER BY id DESC LIMIT ?
+                """,
                 (limit,),
             ).fetchall()
-        return [
-            {
+        result = []
+        for r in rows:
+            result.append({
                 "id": r[0],
                 "ts": r[1],
                 "task_id": r[2],
-                "source": r[3],
-                "message": r[4],
-            }
-            for r in rows
-        ]
+                "phase": r[3],
+                "agent_name": r[4],
+                "model_provider": r[5],
+                "model_id": r[6],
+                "source": r[7],
+                "prompt_summary": r[8],
+                "message": r[9],
+                "opencode_session_id": r[10],
+                "correlation_id": r[11],
+                "error_type": r[12],
+                "error_category": r[13],
+                "retryable": bool(r[14]) if r[14] is not None else False,
+                "tokens_in": r[15],
+                "tokens_out": r[16],
+                "duration_ms": r[17],
+                "attempt": r[18],
+                "is_timeout": bool(r[19]) if r[19] is not None else False,
+            })
+        return result
 
     def reset(self) -> None:
         with self._conn() as conn:
@@ -531,6 +686,97 @@ class Store:
             conn.execute("DELETE FROM agent_logs;")
         if self.event_bus:
             self.event_bus.publish("reset", {"tasks_cleared": True})
+
+    def delete_old_logs(self, days_to_keep: int = 30) -> dict[str, int]:
+        """
+        Delete logs older than specified days.
+
+        Args:
+            days_to_keep: Number of days to retain logs for (default: 30)
+
+        Returns:
+            Dictionary with deletion statistics
+        """
+        from datetime import datetime, timedelta
+
+        cutoff_date = (datetime.now() - timedelta(days=days_to_keep)).isoformat(timespec="seconds")
+
+        with self._conn() as conn:
+            system_deleted = conn.execute(
+                "DELETE FROM logs WHERE ts < ?",
+                (cutoff_date,),
+            ).rowcount
+            agent_deleted = conn.execute(
+                "DELETE FROM agent_logs WHERE ts < ?",
+                (cutoff_date,),
+            ).rowcount
+
+        # Also delete from log files
+        if self.log_dir:
+            log_files = list(self.log_dir.glob("*.log"))
+            for log_file in log_files:
+                try:
+                    log_mtime = datetime.fromtimestamp(log_file.stat().st_mtime)
+                    if log_mtime < (datetime.now() - timedelta(days=days_to_keep)):
+                        log_file.unlink()
+                except (OSError, ValueError):
+                    pass
+
+        if self.event_bus:
+            self.event_bus.publish("logs.retention_applied", {
+                "days_kept": days_to_keep,
+                "cutoff_date": cutoff_date,
+                "system_logs_deleted": system_deleted,
+                "agent_logs_deleted": agent_deleted,
+            })
+
+        return {
+            "system_logs_deleted": system_deleted,
+            "agent_logs_deleted": agent_deleted,
+        }
+
+    def get_retention_stats(self) -> dict[str, Any]:
+        """
+        Get statistics about log retention.
+
+        Returns:
+            Dictionary with log counts by age ranges
+        """
+        from datetime import datetime, timedelta
+
+        now = datetime.now()
+        ranges = {
+            "last_24h": (now - timedelta(hours=24)).isoformat(timespec="seconds"),
+            "last_7d": (now - timedelta(days=7)).isoformat(timespec="seconds"),
+            "last_30d": (now - timedelta(days=30)).isoformat(timespec="seconds"),
+            "last_90d": (now - timedelta(days=90)).isoformat(timespec="seconds"),
+            "older_90d": (now - timedelta(days=90)).isoformat(timespec="seconds"),
+        }
+
+        with self._conn() as conn:
+            stats = {}
+            for range_name, cutoff_date in ranges.items():
+                system_count = conn.execute(
+                    "SELECT COUNT(*) FROM logs WHERE ts >= ?",
+                    (cutoff_date,),
+                ).fetchone()[0]
+                agent_count = conn.execute(
+                    "SELECT COUNT(*) FROM agent_logs WHERE ts >= ?",
+                    (cutoff_date,),
+                ).fetchone()[0]
+                stats[range_name] = {
+                    "system_logs": system_count,
+                    "agent_logs": agent_count,
+                }
+
+            total_system = conn.execute("SELECT COUNT(*) FROM logs").fetchone()[0]
+            total_agent = conn.execute("SELECT COUNT(*) FROM agent_logs").fetchone()[0]
+
+        return {
+            "total_system_logs": total_system,
+            "total_agent_logs": total_agent,
+            "by_age_range": stats,
+        }
 
     def clear_logs(self) -> None:
         with self._conn() as conn:

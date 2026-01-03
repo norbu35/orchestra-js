@@ -98,6 +98,17 @@ class WorktreeManager:
         mapped_workspace = _remap_path(workspace_dir, self.project_root, worktree_root)
         mapped_tests = _remap_path(tests_dir, self.project_root, worktree_root)
         mapped_docs = _remap_path(docs_dir, self.project_root, worktree_root)
+        for directory in (mapped_workspace, mapped_tests, mapped_docs):
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+            except Exception as exc:
+                self._log(
+                    "warn",
+                    "worktree.dir.failed",
+                    task_id,
+                    path=str(directory),
+                    error=str(exc),
+                )
         self._log("info", "worktree.prepared", task_id, worktree_root=str(worktree_root))
         return TaskWorktree(worktree_root, mapped_workspace, mapped_tests, mapped_docs, mapped_workspace)
 

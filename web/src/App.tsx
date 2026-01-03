@@ -10,7 +10,8 @@ import {
   POLL_MS
 } from "./lib/constants";
 import type { FeedFilterId } from "./lib/constants";
-import type { AgentLogFilterMeta, LiveEvent, Log, Task } from "./lib/types";
+import type { AgentLogFilterMeta, AlertRule, Incident, LiveEvent, Log, Task, GlobalSearchResult, TaskTimelineEvent } from "./lib/types";
+import { DEFAULT_ALERT_RULES } from "./lib/types";
 import {
   formatAgentFilterLabel,
   formatDuration,
@@ -18,11 +19,13 @@ import {
   parseTimestamp,
   sortFilterEntries
 } from "./lib/format";
-import { categorizeOpencodeType } from "./lib/opencode";
+import { categorizeOpencodeType, readTaskId } from "./lib/opencode";
 import { extractSummary, tryParseJson } from "./lib/jsonUtils";
 import { getAgentLogFilterMeta, getAgentLogTokenSummary } from "./lib/logParsing";
 import { formatLiveMessage, renderAgentLogMessage, renderSystemLogMessage } from "./lib/logRenderers";
-import { useAutoScroll, useMessageThreads, useOpencodeStream, useOrchestratorStream } from "./hooks";
+import { useAutoScroll, useMessageThreads, useOpencodeStream, useOrchestratorWebsocket } from "./hooks";
+import { checkAlertRules, detectIncidents, performGlobalSearch, buildTaskTimeline } from "./lib/incidentDetection";
+import { exportSystemLogs, exportAgentLogs, exportOpencodeEvents, exportIncidentReport } from "./lib/exportUtils";
 import {
   ActivityStreamPanel,
   AgentLogsPanel,
@@ -33,6 +36,9 @@ import {
   SystemLogsPanel,
   TaskBoardSection
 } from "./components";
+import { IncidentPanel } from "./components/IncidentPanel";
+import { TimelineView } from "./components/TimelineView";
+import { GlobalSearch } from "./components/GlobalSearch";
 
 export default function App() {
   const [view, setView] = useState<"overview" | "activity">("overview");
@@ -49,7 +55,7 @@ export default function App() {
     connected: pollConnected,
     lastUpdateAt: lastPollAt,
     reload
-  } = useOrchestratorStream();
+  } = useOrchestratorWebsocket();
   
   const loadTasks = reload;
   const loadLogs = reload;
@@ -64,6 +70,7 @@ export default function App() {
   } = useMessageThreads(opencodeEvents, tasks);
   const [logFilter, setLogFilter] = useState("");
   const [agentLogFilter, setAgentLogFilter] = useState("");
+  const [showAdvancedLogs, setShowAdvancedLogs] = useState(false);
   const [feedFilter, setFeedFilter] = useState("");
   const [feedFilters, setFeedFilters] = useState<Record<FeedFilterId, boolean>>(
     () => ({ ...DEFAULT_FEED_FILTERS })
@@ -82,6 +89,15 @@ export default function App() {
   const liveFeedRef = useRef<HTMLDivElement | null>(null);
   const messageFeedRef = useRef<HTMLDivElement | null>(null);
   const agentLogsRef = useRef<HTMLDivElement | null>(null);
+
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [alertRules, setAlertRules] = useState<AlertRule[]>(DEFAULT_ALERT_RULES);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [globalSearchResults, setGlobalSearchResults] = useState<GlobalSearchResult[]>([]);
+  const [selectedTimelineTask, setSelectedTimelineTask] = useState<string | null>(null);
+  const [timelineEvents, setTimelineEvents] = useState<TaskTimelineEvent[]>([]);
+  const [showNotifications, setShowNotifications] = useState(true);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>("default");
 
   const postJson = async (url: string) => {
     const res = await fetch(url, { method: "POST" });
@@ -327,15 +343,18 @@ export default function App() {
             "message.part.updated",
             "message.updated",
             "response.output_text.delta",
-            "response.output_text.done",
             "content_block_delta"
           ].includes(event.type)
         )
         .map((event) => ({
           id: `opencode-${event.id}`,
           ts: event.ts,
-          task: "-",
-          kind: "opencode",
+          task: (() => {
+            const parsed = tryParseJson(event.raw)?.value;
+            if (!parsed || typeof parsed !== "object") return "-";
+            return readTaskId(parsed) ?? "-";
+          })(),
+          kind: "opencode" as const,
           category: categorizeOpencodeType(event.type),
           label: event.type,
           message: event.raw
@@ -347,14 +366,14 @@ export default function App() {
       if (!date || Number.isNaN(date.getTime())) return 0;
       return date.getTime();
     };
-    const ordered = filtered.sort((a, b) => toEpoch(a.ts) - toEpoch(b.ts));
+    const ordered = filtered.sort((a, b) => toEpoch(b.ts) - toEpoch(a.ts));
     if (!followFeed) return ordered;
     const opencode = ordered.filter((event) => event.kind === "opencode");
     const other = ordered.filter((event) => event.kind !== "opencode");
     const opencodeTail = opencode.slice(-FOLLOW_EVENT_LIMIT);
     const remaining = Math.max(0, FOLLOW_EVENT_LIMIT - opencodeTail.length);
     const otherTail = other.slice(-remaining);
-    return [...opencodeTail, ...otherTail].sort((a, b) => toEpoch(a.ts) - toEpoch(b.ts));
+    return [...opencodeTail, ...otherTail].sort((a, b) => toEpoch(b.ts) - toEpoch(a.ts));
   }, [logs, agentLogs, opencodeEvents, feedFilters, followFeed]);
 
   const filteredLiveEvents = useMemo(() => {
@@ -383,7 +402,6 @@ export default function App() {
         event.type === "message.part.updated"
         || event.type === "message.updated"
         || event.type === "response.output_text.delta"
-        || event.type === "response.output_text.done"
         || event.type === "content_block_delta"
       ) {
         return;
@@ -399,6 +417,24 @@ export default function App() {
     if (!pollConnected || !lastPollAt) return false;
     return Date.now() - lastPollAt < POLL_MS * 3;
   }, [pollConnected, lastPollAt]);
+
+  const activitySummary = useMemo(() => {
+    const now = Date.now();
+    const ageFromIso = (value?: string | null) => {
+      if (!value) return null;
+      const date = parseTimestamp(value);
+      if (!date || Number.isNaN(date.getTime())) return null;
+      return Math.max(0, now - date.getTime());
+    };
+    const orchestratorAge = lastPollAt ? Math.max(0, now - lastPollAt) : null;
+    const systemAge = ageFromIso(logs[0]?.ts ?? null);
+    const agentAge = ageFromIso(agentLogs[0]?.ts ?? null);
+    const opencodeAge = opencodeEvents.length
+      ? ageFromIso(opencodeEvents[opencodeEvents.length - 1]?.ts ?? null)
+      : null;
+    const fmt = (ms: number | null) => (ms === null ? "—" : formatDuration(ms));
+    return `Last update · Orchestrator ${fmt(orchestratorAge)} · System ${fmt(systemAge)} · Agent ${fmt(agentAge)} · OpenCode ${fmt(opencodeAge)}`;
+  }, [agentLogs, logs, opencodeEvents, lastPollAt]);
 
   const tokenTotals = useMemo(() => {
     let input = 0;
@@ -421,53 +457,128 @@ export default function App() {
       }
       return null;
     };
-    for (const log of [...logs].reverse()) {
+    const toNum = (value: unknown) => {
+      const num = typeof value === "number" ? value : Number(value);
+      return Number.isFinite(num) ? num : null;
+    };
+    const buildExhaustedNotice = (parsed: Record<string, unknown>, suffix: string) => {
+      const maxAttempts = typeof parsed.max_attempts === "number" ? parsed.max_attempts : undefined;
+      const finalErrorCount =
+        typeof parsed.final_error_count === "number" ? parsed.final_error_count : undefined;
+      const sampleErrors = Array.isArray(parsed.errors_sample)
+        ? (parsed.errors_sample as unknown[]).filter((entry) => typeof entry === "string").slice(0, 3)
+        : [];
+      const sample = sampleErrors.length ? ` Example: ${sampleErrors.join(" · ")}` : "";
+      return {
+        message: `Plan repair exhausted after ${maxAttempts ?? "?"} attempt(s)${finalErrorCount ? ` (${finalErrorCount} remaining issue${finalErrorCount === 1 ? "" : "s"})` : ""}.${suffix}${sample}`,
+        variant: "error"
+      } as const;
+    };
+
+    const latestRelevant = logs.find((log) => {
       const parsed = tryParseJson(log.message)?.value;
-      if (!parsed || typeof parsed !== "object") continue;
-      const event = typeof parsed.event === "string" ? parsed.event : "";
-      if (!event.startsWith("plan.repair")) continue;
-      const attempt = typeof parsed.attempt === "number" ? parsed.attempt : undefined;
-      const reason = typeof parsed.reason === "string" ? parsed.reason : undefined;
-      const errorCount = typeof parsed.error_count === "number" ? parsed.error_count : undefined;
-      const taskList = formatTasks(parsed.task_ids);
-      switch (event) {
+      if (!parsed || typeof parsed !== "object") return false;
+      const event = typeof (parsed as any).event === "string" ? (parsed as any).event : "";
+      return event.startsWith("plan.repair") || event.startsWith("plan.load");
+    });
+    if (!latestRelevant) return null;
+
+    const parsedResult = tryParseJson(latestRelevant.message)?.value;
+    if (!parsedResult || typeof parsedResult !== "object") return null;
+    const parsed = parsedResult as Record<string, unknown>;
+    const event = typeof parsed.event === "string" ? parsed.event : "";
+
+    const attempt = typeof parsed.attempt === "number" ? parsed.attempt : undefined;
+    const maxAttempts = typeof parsed.max_attempts === "number" ? parsed.max_attempts : undefined;
+    const reason = typeof parsed.reason === "string" ? parsed.reason : undefined;
+    const errorCount = typeof parsed.error_count === "number" ? parsed.error_count : undefined;
+    const durationMs = typeof parsed.duration_ms === "number" ? parsed.duration_ms : undefined;
+    const model = typeof parsed.model === "string" ? parsed.model : undefined;
+    const taskList = formatTasks(parsed.task_ids);
+
+    if (event === "plan.load.failed") {
+      const latestRepairExhausted = logs.find((log) => {
+        const parsed = tryParseJson(log.message)?.value;
+        return Boolean(parsed && typeof parsed === "object" && (parsed as any).event === "plan.repair.exhausted");
+      });
+      const loadFailedId = toNum(latestRelevant.id);
+      const exhaustedId = latestRepairExhausted ? toNum(latestRepairExhausted.id) : null;
+      const sameRun =
+        loadFailedId !== null
+        && exhaustedId !== null
+        && loadFailedId >= exhaustedId
+        && loadFailedId - exhaustedId <= 10;
+      if (latestRepairExhausted && sameRun) {
+        const exhaustedParsed = tryParseJson(latestRepairExhausted.message)?.value;
+        if (exhaustedParsed && typeof exhaustedParsed === "object") {
+          return buildExhaustedNotice(exhaustedParsed as Record<string, unknown>, " Plan load failed.");
+        }
+      }
+      return {
+        message: `Plan load failed${reason ? `: ${reason}` : ""}.`,
+        variant: "error"
+      };
+    }
+
+    if (event === "plan.load.succeeded") {
+      const taskCount = typeof parsed.task_count === "number" ? parsed.task_count : undefined;
+      return {
+        message: `Plan loaded successfully${taskCount ? ` (${taskCount} tasks)` : ""}.`,
+        variant: "info"
+      };
+    }
+
+    switch (event) {
         case "plan.repair.started":
           return {
-            message: `Plan repair started${errorCount ? ` (${errorCount} issue${errorCount === 1 ? "" : "s"})` : ""}. Strategist is revising the plan.`,
+            message: `Plan repair started${errorCount ? ` (${errorCount} issue${errorCount === 1 ? "" : "s"})` : ""}.`,
+            variant: "info"
+          };
+        case "plan.repair.llm.request.started":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} sent to Strategist${model ? ` (${model})` : ""}${taskList ? ` targeting ${taskList}` : ""}. Waiting for response…`,
+            variant: "info"
+          };
+        case "plan.repair.llm.response.received":
+          return {
+            message: `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} received response${durationMs ? ` in ${formatDuration(durationMs)}` : ""}. Validating…`,
             variant: "info"
           };
         case "plan.repair.targeting":
           return {
-            message: `Plan repair attempt ${attempt ?? "?"} targeting ${taskList || "the plan"}…`,
+            message: `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} targeting ${taskList || "the plan"}…`,
             variant: "info"
           };
         case "plan.repair.validation_failed":
           return {
-            message: `Plan repair attempt ${attempt ?? "?"} produced an invalid plan and will retry.`,
+            message:
+              attempt && maxAttempts && attempt >= maxAttempts
+                ? `Plan repair attempt ${attempt}/${maxAttempts} produced an invalid plan. No attempts remain.`
+                : `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} produced an invalid plan${errorCount ? ` (${errorCount} issues)` : ""} and will retry.`,
             variant: "warning"
           };
         case "plan.repair.failed":
           return {
-            message: `Plan repair attempt ${attempt ?? "?"} failed${reason ? `: ${reason}` : ""}. Check the logs for details.`,
+            message: `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} failed${reason ? `: ${reason}` : ""}.`,
             variant: "warning"
           };
         case "plan.repair.succeeded":
           return {
-            message: `Plan repair succeeded on attempt ${attempt ?? "?"}. Reloading tasks.`,
+            message: `Plan repair succeeded on attempt ${attempt ?? "?"}/${maxAttempts ?? "?"}.`,
             variant: "info"
           };
         case "plan.repair.no_text":
         case "plan.repair.no_yaml":
         case "plan.repair.invalid_yaml":
           return {
-            message: `Plan repair attempt ${attempt ?? "?"} could not parse the response and will retry.`,
+            message: `Plan repair attempt ${attempt ?? "?"}/${maxAttempts ?? "?"} could not parse the response and will retry.`,
             variant: "warning"
           };
+        case "plan.repair.exhausted":
+          return buildExhaustedNotice(parsed, "");
         default:
           return null;
-      }
     }
-    return null;
   }, [logs]);
 
   const filteredLogs = useMemo(() => {
@@ -594,15 +705,15 @@ export default function App() {
     return activeTasks.map((task) => {
       const logsForTask = agentLogs
         .filter((log) => log.task_id === task.id)
-        .sort((a, b) => toEpoch(a.ts) - toEpoch(b.ts));
-      const significantLog = [...logsForTask].reverse().find((log) => {
+        .sort((a, b) => toEpoch(b.ts) - toEpoch(a.ts));
+      const significantLog = logsForTask.find((log) => {
         const summary = extractSummary(log.message);
         return summary.length >= 120;
       });
-      const latestLog = logsForTask[logsForTask.length - 1];
+      const latestLog = logsForTask[0];
       const summaryLog = significantLog || latestLog;
       const summary = summaryLog ? extractSummary(summaryLog.message) : "No agent output yet.";
-      const startedAt = logsForTask[0]?.ts || "";
+      const startedAt = logsForTask[logsForTask.length - 1]?.ts || "";
       const lastUpdatedAt = latestLog?.ts || "";
       const lastUpdateMs = lastUpdatedAt ? now - toEpoch(lastUpdatedAt) : null;
       const elapsedMs = startedAt ? now - toEpoch(startedAt) : null;
@@ -628,6 +739,120 @@ export default function App() {
   useAutoScroll(messageFeedRef, [messageThreads.length], followMessages);
   useAutoScroll(agentLogsRef, [orderedAgentLogs.length], followAgentLogs);
 
+  useEffect(() => {
+    if ("Notification" in window) {
+      setNotificationPermission(Notification.permission);
+    }
+  }, []);
+
+  useEffect(() => {
+    const detected = detectIncidents(logs, agentLogs, opencodeEvents);
+    setIncidents(detected);
+
+    const alerts = checkAlertRules(alertRules, logs, agentLogs, tasks);
+    alerts.forEach(alertMessage => {
+      console.log("[ALERT]", alertMessage);
+      if (showNotifications && notificationPermission === "granted") {
+        new Notification("Orchestra Alert", {
+          body: alertMessage,
+          icon: "/favicon.ico"
+        });
+      }
+    });
+  }, [logs, agentLogs, opencodeEvents, tasks, alertRules, showNotifications, notificationPermission]);
+
+  useEffect(() => {
+    if (globalSearchQuery.trim()) {
+      const results = performGlobalSearch(globalSearchQuery, logs, agentLogs, opencodeEvents);
+      setGlobalSearchResults(results);
+    } else {
+      setGlobalSearchResults([]);
+    }
+  }, [globalSearchQuery, logs, agentLogs, opencodeEvents]);
+
+  const handleExportSystemLogs = () => {
+    exportSystemLogs(filteredLogs);
+  };
+
+  const handleExportAgentLogs = () => {
+    exportAgentLogs(filteredAgentLogs);
+  };
+
+  const handleExportIncidents = () => {
+    exportIncidentReport(incidents, logs, agentLogs);
+  };
+
+  const handleAcknowledgeIncident = (incidentId: string) => {
+    setIncidents(prev => prev.map(i =>
+      i.id === incidentId ? { ...i, acknowledged: true } : i
+    ));
+  };
+
+  const handleClearAllIncidents = () => {
+    if (window.confirm("Clear all incidents? This cannot be undone.")) {
+      setIncidents([]);
+    }
+  };
+
+  const handleTaskClick = (taskId: string) => {
+    setAgentLogFilter(taskId);
+    setView("activity");
+    requestAnimationFrame(() => {
+      document.getElementById("agent-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const handleViewTimeline = (taskId: string) => {
+    const events = buildTaskTimeline(taskId, logs, agentLogs, opencodeEvents);
+    const task = tasks.find(t => t.id === taskId);
+    setTimelineEvents(events);
+    setSelectedTimelineTask(taskId);
+    setView("activity");
+    requestAnimationFrame(() => {
+      document.getElementById("timeline-view")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const handleNavigateToEvent = (eventId: string) => {
+    const [source, id] = eventId.split("-");
+
+    if (source === "system") {
+      const log = logs.find(l => l.id.toString() === id);
+      if (log && log.task_id) {
+        handleTaskClick(log.task_id);
+      }
+    } else if (source === "agent") {
+      const log = agentLogs.find(l => l.id.toString() === id);
+      if (log && log.task_id) {
+        handleTaskClick(log.task_id);
+      }
+    }
+  };
+
+  const handleGlobalSearchResultClick = (result: GlobalSearchResult) => {
+    setAgentLogFilter(result.id);
+
+    if (result.taskId) {
+      handleTaskClick(result.taskId);
+    }
+  };
+
+  const toggleAlertRule = (ruleId: string) => {
+    setAlertRules(prev => prev.map(rule =>
+      rule.id === ruleId ? { ...rule, enabled: !rule.enabled } : rule
+    ));
+  };
+
+  const requestNotificationPermission = async () => {
+    if ("Notification" in window && Notification.permission === "default") {
+      const permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission === "granted") {
+        setShowNotifications(true);
+      }
+    }
+  };
+
   return (
     <div className="app">
       <HeaderBar status={orchestrationStatus} />
@@ -646,15 +871,46 @@ export default function App() {
       )}
       {error && <div className="notice error">{error}</div>}
 
-      <ControlsBar
-        view={view}
-        setView={setView}
-        status={status}
-        toggleRun={toggleRun}
-        pause={pause}
-        resetStore={resetStore}
-        scrollToSection={scrollToSection}
-      />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <ControlsBar
+          view={view}
+          setView={setView}
+          status={status}
+          toggleRun={toggleRun}
+          pause={pause}
+          resetStore={resetStore}
+          scrollToSection={scrollToSection}
+        />
+        <GlobalSearch
+          searchQuery={globalSearchQuery}
+          onSearchChange={setGlobalSearchQuery}
+          results={globalSearchResults}
+          onResultClick={handleGlobalSearchResultClick}
+        />
+        {incidents.filter(i => !i.acknowledged).length > 0 && (
+          <button
+            className="badge status-pill status-blocked"
+            onClick={() => {
+              setView("activity");
+              requestAnimationFrame(() => {
+                document.getElementById("incidents")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              });
+            }}
+            type="button"
+          >
+            {incidents.filter(i => !i.acknowledged).length} Incidents
+          </button>
+        )}
+        {notificationPermission === "default" && (
+          <button
+            className="chip"
+            onClick={requestNotificationPermission}
+            type="button"
+          >
+            Enable Alerts
+          </button>
+        )}
+      </div>
 
       {view === "overview" && (
         <TaskBoardSection
@@ -664,11 +920,19 @@ export default function App() {
           toggleTaskDetails={toggleTaskDetails}
           retryTask={retryTask}
           viewLogsForTask={viewLogsForTask}
+          viewTimelineForTask={handleViewTimeline}
         />
       )}
 
       {view === "activity" && (
         <>
+          <IncidentPanel
+            incidents={incidents}
+            onAcknowledge={handleAcknowledgeIncident}
+            onClearAll={handleClearAllIncidents}
+            onNavigateToEvent={handleNavigateToEvent}
+            onFilterByTask={handleTaskClick}
+          />
           <MessagesPanel
             streamConnected={streamConnected}
             messageThreads={messageThreads}
@@ -693,6 +957,8 @@ export default function App() {
             onlyAlerts={onlyAlerts}
             setOnlyAlerts={setOnlyAlerts}
             renderSystemLogMessage={renderSystemLogMessage}
+            onExport={handleExportSystemLogs}
+            onTaskClick={handleTaskClick}
           />
           <AgentLogsPanel
             agentLogFilter={agentLogFilter}
@@ -716,10 +982,15 @@ export default function App() {
             agentLogsRef={agentLogsRef}
             followAgentLogs={followAgentLogs}
             setFollowAgentLogs={setFollowAgentLogs}
+            onExport={handleExportAgentLogs}
+            onTaskClick={handleTaskClick}
+            showAdvanced={showAdvancedLogs}
+            setShowAdvanced={setShowAdvancedLogs}
           />
           <ActivityStreamPanel
             streamConnected={streamConnected}
             pollHealthy={pollHealthy}
+            activitySummary={activitySummary}
             feedFilter={feedFilter}
             setFeedFilter={setFeedFilter}
             feedFilters={feedFilters}
@@ -734,6 +1005,14 @@ export default function App() {
             setFollowFeed={setFollowFeed}
             formatLiveMessage={formatLiveMessage}
           />
+          {selectedTimelineTask && (
+            <TimelineView
+              taskId={selectedTimelineTask}
+              taskTitle={tasks.find(t => t.id === selectedTimelineTask)?.payload?.title || "Unknown"}
+              events={timelineEvents}
+              onClose={() => setSelectedTimelineTask(null)}
+            />
+          )}
         </>
       )}
 

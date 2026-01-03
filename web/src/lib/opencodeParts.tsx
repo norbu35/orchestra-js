@@ -1,3 +1,4 @@
+import React from "react";
 import type { OpenCodePartView } from "./types";
 
 export const normalizePartType = (value: string) =>
@@ -53,7 +54,7 @@ const readStructuredText = (value: unknown): string | null => {
 
 export const buildPartRows = (
   part: OpenCodePartView,
-  renderValue: (value: unknown) => JSX.Element
+  renderValue: (value: unknown) => React.ReactElement
 ) => {
   const data = parsePartJson(part.raw);
   if (!data) return null;

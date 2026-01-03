@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fnmatch import fnmatch
+import re
 from typing import Any, Iterable
 
 from planning.tests_manifest import (
@@ -169,7 +170,8 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                         "must be 'command' or 'outcome'",
                     )
                 value = verify.get("value")
-                if not isinstance(value, str) or not value.strip():
+                value_str = value.strip() if isinstance(value, str) else ""
+                if not value_str:
                     _add_error(
                         errors,
                         task_id,
@@ -184,7 +186,7 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                             f"acceptance_criteria[{idx}].verify.value",
                             "tests manifest commands not available",
                         )
-                    elif not command_in_manifest(value, all_commands):
+                    elif value_str and not command_in_manifest(value_str, all_commands):
                         _add_error(
                             errors,
                             task_id,
@@ -623,18 +625,542 @@ def _validate_requirement_coverage(
 
 
 def _match_any_pattern(value: str, patterns: list[str]) -> bool:
+    candidates = _pattern_match_candidates(value)
+    if not candidates:
+        return False
     for pattern in patterns:
         if not isinstance(pattern, str) or not pattern.strip():
             continue
         if pattern.startswith("re:"):
             try:
-                import re
-
-                if re.search(pattern[3:], value):
+                expr = pattern[3:]
+                if any(re.search(expr, candidate) for candidate in candidates):
                     return True
-            except re.error:
+            except Exception:
                 continue
         else:
-            if fnmatch(value, pattern):
+            if any(fnmatch(candidate, pattern) for candidate in candidates):
                 return True
     return False
+
+
+def _pattern_match_candidates(value: str) -> list[str]:
+    trimmed = value.strip()
+    if not trimmed:
+        return []
+    candidates: set[str] = {trimmed}
+    candidates.add(trimmed.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+    if "::" in trimmed:
+        file_part = trimmed.split("::", 1)[0].strip()
+        if file_part:
+            candidates.add(file_part)
+            candidates.add(file_part.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+    return sorted(candidates)
+
+
+def normalize_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize plan shape and fill derived fields.
+
+    This reduces token waste by fixing deterministic issues before hitting the
+    Strategist repair loop (e.g., summary math, critical path consistency, and
+    requirement coverage mapping).
+
+    This function does NOT invent feature scope or acceptance criteria content.
+    """
+
+    if not isinstance(plan, dict):
+        return plan
+
+    updated: dict[str, Any] = dict(plan)
+
+    updated["protocol_version"] = _coerce_number(updated.get("protocol_version"), default=1)
+
+    artifact = updated.get("artifact")
+    if not isinstance(artifact, dict):
+        artifact = {}
+    artifact = dict(artifact)
+    _set_default_str(artifact, "id", "PLAN_STRATEGIST")
+    _set_default_str(artifact, "filename", "PLAN_STRATEGIST.yaml")
+    _set_default_str(artifact, "owner_agent", "Strategist")
+    _set_default_str(artifact, "status", "draft")
+    _set_default_str(artifact, "last_updated_utc", "TBD")
+    updated["artifact"] = artifact
+
+    inputs = updated.get("inputs")
+    if not isinstance(inputs, dict):
+        inputs = {}
+    inputs = dict(inputs)
+    _set_default_str(inputs, "design_spec", "DESIGN_ARCHITECT.yaml")
+    _set_default_str(inputs, "prd_spec", "SPEC_ORACLE.yaml")
+    updated["inputs"] = inputs
+
+    tasks = updated.get("tasks")
+    if not isinstance(tasks, list):
+        return updated
+
+    normalized_tasks: list[Any] = []
+    for task in tasks:
+        if not isinstance(task, dict):
+            normalized_tasks.append(task)
+            continue
+        task_copy: dict[str, Any] = dict(task)
+        _normalize_task_lists(
+            task_copy,
+            keys=[
+                "depends_on",
+                "blocked_by",
+                "parallelizable_with",
+                "tests_required",
+                "test_names",
+                "requirement_refs",
+                "design_refs",
+                "deliverables",
+            ],
+        )
+        _normalize_acceptance_criteria(task_copy)
+        task_copy["estimate_days"] = _coerce_estimate_days(task_copy.get("estimate_days"))
+        normalized_tasks.append(task_copy)
+    updated["tasks"] = normalized_tasks
+
+    # Non-critical metadata sections: prefer empty lists over validation failure.
+    for key in ("milestones", "work_streams", "blocked_tasks", "open_questions", "risks"):
+        if not isinstance(updated.get(key), list):
+            updated[key] = []
+
+    task_id_set = {
+        task.get("id")
+        for task in normalized_tasks
+        if isinstance(task, dict) and isinstance(task.get("id"), str) and task.get("id", "").strip()
+    }
+    updated["blocked_tasks"] = _normalize_blocked_tasks(updated.get("blocked_tasks"), task_id_set)
+    updated["open_questions"] = _normalize_open_questions(updated.get("open_questions"))
+    updated["risks"] = _normalize_risks(updated.get("risks"), normalized_tasks, task_id_set)
+
+    updated["requirement_coverage"] = _compute_requirement_coverage(normalized_tasks)
+
+    critical_path, on_critical_ids = _compute_critical_path(normalized_tasks)
+    updated["critical_path"] = critical_path
+    for task in normalized_tasks:
+        if not isinstance(task, dict):
+            continue
+        task_id = task.get("id")
+        if isinstance(task_id, str) and task_id.strip():
+            task["on_critical_path"] = task_id in on_critical_ids
+
+    summary = updated.get("summary")
+    if not isinstance(summary, dict):
+        summary = {}
+    summary = dict(summary)
+    summary.update(_compute_summary(normalized_tasks, critical_path, updated.get("blocked_tasks")))
+    if not isinstance(summary.get("parallel_capacity"), str) or not summary.get("parallel_capacity", "").strip():
+        summary["parallel_capacity"] = "TBD"
+    updated["summary"] = summary
+
+    return updated
+
+
+def _set_default_str(obj: dict[str, Any], key: str, default: str) -> None:
+    value = obj.get(key)
+    if not isinstance(value, str) or not value.strip():
+        obj[key] = default
+
+
+def _normalize_blocked_tasks(value: Any, task_id_set: set[str]) -> list[dict[str, Any]]:
+    blocked = value if isinstance(value, list) else []
+    normalized: list[dict[str, Any]] = []
+    for entry in blocked:
+        if not isinstance(entry, dict):
+            continue
+        task_id = entry.get("task_id")
+        if not isinstance(task_id, str) or not task_id.strip():
+            continue
+        task_id = task_id.strip()
+        if task_id not in task_id_set:
+            continue
+        entry_copy = dict(entry)
+        entry_copy["task_id"] = task_id
+        for key in ("blocked_by", "unblock_condition", "mitigation"):
+            val = entry_copy.get(key)
+            if not isinstance(val, str) or not val.strip():
+                entry_copy[key] = "TBD"
+        normalized.append(entry_copy)
+    return normalized
+
+
+def _normalize_open_questions(value: Any) -> list[dict[str, Any]]:
+    questions = value if isinstance(value, list) else []
+    normalized: list[dict[str, Any]] = []
+    for entry in questions:
+        if not isinstance(entry, dict):
+            continue
+        entry_copy = dict(entry)
+        qid = entry_copy.get("id")
+        question = entry_copy.get("question")
+        if not isinstance(qid, str) or not qid.strip():
+            continue
+        if not isinstance(question, str) or not question.strip():
+            continue
+
+        priority = entry_copy.get("priority")
+        if isinstance(priority, str):
+            priority_norm = priority.strip().lower()
+        else:
+            priority_norm = ""
+        if priority_norm in {"high", "medium", "low"}:
+            entry_copy["priority"] = priority_norm
+        elif priority_norm in {"critical", "urgent"}:
+            entry_copy["priority"] = "high"
+        else:
+            entry_copy["priority"] = "medium"
+
+        source = entry_copy.get("source")
+        if not isinstance(source, str) or not source.strip():
+            context = entry_copy.get("context")
+            if isinstance(context, str) and context.strip():
+                entry_copy["source"] = context.strip()
+            else:
+                entry_copy["source"] = "TBD"
+
+        impact = entry_copy.get("impact")
+        if not isinstance(impact, str) or not impact.strip():
+            blocking = entry_copy.get("blocking")
+            if isinstance(blocking, bool):
+                entry_copy["impact"] = "blocking" if blocking else "non-blocking"
+            else:
+                entry_copy["impact"] = "TBD"
+
+        proposed = entry_copy.get("proposed_resolution")
+        if not isinstance(proposed, str) or not proposed.strip():
+            proposed_answer = entry_copy.get("proposed_answer")
+            if isinstance(proposed_answer, str) and proposed_answer.strip():
+                entry_copy["proposed_resolution"] = proposed_answer.strip()
+            else:
+                entry_copy["proposed_resolution"] = "TBD"
+
+        normalized.append(entry_copy)
+    return normalized
+
+
+def _normalize_risks(value: Any, tasks: list[Any], task_id_set: set[str]) -> list[dict[str, Any]]:
+    risks = value if isinstance(value, list) else []
+    ordered_task_ids = [
+        task.get("id")
+        for task in tasks
+        if isinstance(task, dict) and isinstance(task.get("id"), str) and task.get("id", "").strip()
+    ]
+    fallback_task_id = ordered_task_ids[0] if ordered_task_ids else None
+    normalized: list[dict[str, Any]] = []
+    for entry in risks:
+        if not isinstance(entry, dict):
+            continue
+        entry_copy = dict(entry)
+        risk_text = entry_copy.get("risk")
+        if not isinstance(risk_text, str) or not risk_text.strip():
+            continue
+        risk_text = risk_text.strip()
+
+        entry_copy["probability"] = _coerce_level(entry_copy.get("probability"), default="medium")
+        entry_copy["impact"] = _coerce_level(entry_copy.get("impact"), default="medium")
+
+        mitigation = entry_copy.get("mitigation")
+        if not isinstance(mitigation, str) or not mitigation.strip():
+            entry_copy["mitigation"] = "TBD"
+
+        task_id = entry_copy.get("task_id")
+        task_id_norm = task_id.strip() if isinstance(task_id, str) else ""
+        if task_id_norm and task_id_norm in task_id_set:
+            entry_copy["task_id"] = task_id_norm
+        else:
+            inferred = _infer_task_id_for_risk(risk_text, tasks, task_id_set)
+            chosen = inferred or fallback_task_id
+            if not chosen or chosen not in task_id_set:
+                continue
+            entry_copy["task_id"] = chosen
+
+        normalized.append(entry_copy)
+    return normalized
+
+
+def _coerce_level(value: Any, default: str) -> str:
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in {"high", "medium", "low"}:
+            return norm
+        if norm == "critical":
+            return "high"
+    return default
+
+
+def _infer_task_id_for_risk(risk_text: str, tasks: list[Any], task_id_set: set[str]) -> str | None:
+    text = risk_text.lower()
+    keyword_sets: list[list[str]] = []
+    if any(token in text for token in ("minio", "bucket", "object key", "presign", "presigned", "upload")):
+        keyword_sets.append(["minio", "upload", "presign", "object", "bucket"])
+    if any(token in text for token in ("websocket", "socket.io", "socket", "/ws", "ws ")):
+        keyword_sets.append(["websocket", "socket", "ws", "realtime", "message"])
+    if any(token in text for token in ("proxy", "tls", "vps", "reverse proxy", "caddy", "nginx", "traefik")):
+        keyword_sets.append(["proxy", "tls", "caddy", "nginx", "traefik", "deploy", "compose", "docker"])
+    if any(token in text for token in ("off-platform", "retention", "message", "messaging")):
+        keyword_sets.append(["message", "messaging", "chat", "notification", "realtime"])
+
+    for keywords in keyword_sets:
+        task_id = _find_task_id_by_keywords(tasks, keywords)
+        if task_id and task_id in task_id_set:
+            return task_id
+    return None
+
+
+def _find_task_id_by_keywords(tasks: list[Any], keywords: list[str]) -> str | None:
+    if not keywords:
+        return None
+    for task in tasks:
+        if not isinstance(task, dict):
+            continue
+        task_id = task.get("id")
+        if not isinstance(task_id, str) or not task_id.strip():
+            continue
+        title = task.get("title")
+        description = task.get("description")
+        haystack = f"{title or ''}\n{description or ''}".lower()
+        if any(keyword in haystack for keyword in keywords):
+            return task_id.strip()
+    return None
+
+
+def _coerce_number(value: Any, default: float | int) -> float | int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return default
+        try:
+            parsed = float(text)
+        except ValueError:
+            return default
+        if parsed.is_integer():
+            return int(parsed)
+        return parsed
+    return default
+
+
+def _coerce_estimate_days(value: Any) -> float:
+    allowed = (0.25, 0.5, 1.0, 2.0)
+    if isinstance(value, (int, float)) and float(value) in allowed:
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if text:
+            try:
+                parsed = float(text)
+                if parsed in allowed:
+                    return float(parsed)
+                return min(allowed, key=lambda candidate: (abs(candidate - parsed), candidate))
+            except ValueError:
+                pass
+    # Default to a safe, common estimate when missing/invalid.
+    return 0.5
+
+
+def _coerce_bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "yes", "1"}:
+            return True
+        if normalized in {"false", "no", "0"}:
+            return False
+    return None
+
+
+def _normalize_task_lists(task: dict[str, Any], keys: list[str]) -> None:
+    for key in keys:
+        value = task.get(key)
+        if value is None:
+            task[key] = []
+            continue
+        if isinstance(value, str):
+            parts = [part.strip() for part in value.split(",")] if "," in value else [value.strip()]
+            task[key] = [part for part in parts if part]
+            continue
+        if isinstance(value, list):
+            cleaned: list[str] = []
+            for item in value:
+                if item is None:
+                    continue
+                text = str(item).strip()
+                if text:
+                    cleaned.append(text)
+            task[key] = cleaned
+            continue
+        task[key] = []
+
+
+def _normalize_acceptance_criteria(task: dict[str, Any]) -> None:
+    value = task.get("acceptance_criteria")
+    if not isinstance(value, list):
+        return
+
+    normalized: list[Any] = []
+    for entry in value:
+        if isinstance(entry, dict):
+            normalized.append(entry)
+            continue
+        if isinstance(entry, str):
+            criterion = entry.strip()
+            if not criterion:
+                continue
+            normalized.append(
+                {
+                    "criterion": criterion,
+                    "verify": {"type": "outcome", "value": criterion},
+                }
+            )
+            continue
+    if normalized:
+        task["acceptance_criteria"] = normalized
+
+
+def _compute_requirement_coverage(tasks: list[Any]) -> list[dict[str, Any]]:
+    coverage: dict[str, set[str]] = {}
+    for task in tasks:
+        if not isinstance(task, dict):
+            continue
+        task_id = task.get("id")
+        if not isinstance(task_id, str) or not task_id.strip():
+            continue
+        requirement_refs = task.get("requirement_refs")
+        if not isinstance(requirement_refs, list):
+            continue
+        for ref in requirement_refs:
+            if not isinstance(ref, str) or not ref.strip():
+                continue
+            key = ref.strip()
+            coverage.setdefault(key, set()).add(task_id)
+    entries: list[dict[str, Any]] = []
+    for requirement_id in sorted(coverage):
+        entries.append(
+            {
+                "requirement_id": requirement_id,
+                "covered_by_tasks": sorted(coverage[requirement_id]),
+                "status": "covered",
+            }
+        )
+    return entries
+
+
+def _compute_critical_path(tasks: list[Any]) -> tuple[list[dict[str, Any]], set[str]]:
+    tasks_by_id: dict[str, dict[str, Any]] = {}
+    estimates: dict[str, float] = {}
+
+    for task in tasks:
+        if not isinstance(task, dict):
+            continue
+        task_id = task.get("id")
+        if not isinstance(task_id, str) or not task_id.strip():
+            continue
+        tasks_by_id[task_id] = task
+        estimates[task_id] = _as_float(task.get("estimate_days"))
+
+    if not tasks_by_id:
+        return [], set()
+
+    graph: dict[str, list[str]] = {}
+    for task_id, task in tasks_by_id.items():
+        deps = task.get("depends_on") or []
+        if not isinstance(deps, list):
+            deps = []
+        graph[task_id] = [
+            dep
+            for dep in deps
+            if isinstance(dep, str) and dep.strip() and dep in tasks_by_id and dep != task_id
+        ]
+
+    if _detect_cycles(graph):
+        return [], set()
+
+    memo: dict[str, tuple[float, str | None]] = {}
+
+    def best_end_at(node: str) -> tuple[float, str | None]:
+        if node in memo:
+            return memo[node]
+        best_prev: str | None = None
+        best_prev_value = 0.0
+        for dep in sorted(graph.get(node, [])):
+            dep_value, _ = best_end_at(dep)
+            if dep_value > best_prev_value or (dep_value == best_prev_value and (best_prev is None or dep < best_prev)):
+                best_prev = dep
+                best_prev_value = dep_value
+        total = best_prev_value + estimates.get(node, 0.0)
+        memo[node] = (total, best_prev)
+        return memo[node]
+
+    best_total = -1.0
+    best_node: str | None = None
+    for node in sorted(tasks_by_id):
+        total, _ = best_end_at(node)
+        if total > best_total or (total == best_total and (best_node is None or node < best_node)):
+            best_total = total
+            best_node = node
+
+    if best_node is None:
+        return [], set()
+
+    path: list[str] = []
+    current: str | None = best_node
+    while current:
+        path.append(current)
+        _total, prev = memo.get(current, (0.0, None))
+        current = prev
+    path.reverse()
+
+    cumulative = 0.0
+    critical_entries: list[dict[str, Any]] = []
+    for task_id in path:
+        cumulative += estimates.get(task_id, 0.0)
+        critical_entries.append({"task_id": task_id, "cumulative_days": cumulative})
+
+    return critical_entries, set(path)
+
+
+def _compute_summary(tasks: list[Any], critical_path: list[Any], blocked_tasks: Any) -> dict[str, float | int]:
+    task_dicts = [
+        task
+        for task in tasks
+        if isinstance(task, dict) and isinstance(task.get("id"), str) and task.get("id", "").strip()
+    ]
+    total_tasks = len(task_dicts)
+    total_estimated_days = sum(_as_float(task.get("estimate_days")) for task in task_dicts)
+
+    critical_path_days = 0.0
+    if critical_path:
+        last = critical_path[-1]
+        if isinstance(last, dict):
+            critical_path_days = _as_float(last.get("cumulative_days"))
+
+    blocked_count = len(blocked_tasks) if isinstance(blocked_tasks, list) else 0
+    high_risk_tasks = sum(1 for task in task_dicts if str(task.get("risk_level", "")).strip().lower() == "high")
+
+    return {
+        "total_tasks": total_tasks,
+        "total_estimated_days": total_estimated_days,
+        "critical_path_days": critical_path_days,
+        "blocked_tasks": blocked_count,
+        "high_risk_tasks": high_risk_tasks,
+    }
+
+
+def _as_float(value: Any) -> float:
+    if isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return 0.0
+    return 0.0

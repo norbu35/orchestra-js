@@ -1,10 +1,15 @@
+import type { AlertRule } from "./types";
+
 export const POLL_MS = 2000;
 export const OPENCODE_EVENT_LIMIT = 1500;
+export const INCIDENT_RETENTION_HOURS = 24;
+export const MAX_SEARCH_RESULTS = 200;
 
 export const FEED_FILTERS = [
   { id: "system", label: "System" },
   { id: "agent", label: "Agent" },
   { id: "session.updated", label: "Session" },
+  { id: "permission", label: "Permission" },
   { id: "message.part.updated", label: "Message" },
   { id: "tool.execute", label: "Tool Exec" },
   { id: "tool.result", label: "Tool Result" },
@@ -49,9 +54,13 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   "message.part.removed": "Message Part Removed",
   "permission.updated": "Permission Updated",
   "permission.replied": "Permission Replied",
+  "response.output_text.delta": "Response Delta",
+  "response.output_text.done": "Response Done",
   "session.status": "Session Status",
   "session.idle": "Session Idle",
   "session.compacted": "Session Compacted",
+  "tool.execute.before": "Tool Exec",
+  "tool.execute.after": "Tool Result",
   "file.edited": "File Edited",
   "todo.updated": "Todo Updated",
   "command.executed": "Command Executed",

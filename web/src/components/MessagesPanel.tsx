@@ -6,6 +6,10 @@ import type { Task } from "../lib/types";
 type MessageThread = {
   id: string;
   text: string;
+  role: "user" | "assistant" | "unknown";
+  agent: string;
+  kind: "message" | "tool" | "file" | "command";
+  done: boolean;
 };
 
 type MessagesPanelProps = {
@@ -86,22 +90,26 @@ export const MessagesPanel = ({
       {messageThreads.length === 0 ? (
         <div className="notice">No messages yet.</div>
       ) : (
-        <div className="message-document">
+        <div className="chat-bubbles">
           {messageThreads.map((thread, idx) => {
+            const isUser = thread.role === "user";
             const isLive = streamConnected && idx === messageThreads.length - 1;
-            if (isLive) {
-              return (
-                <div key={thread.id} className="message-chunk message-live">
-                  <div className="message-live-content">
-                    <MarkdownRenderer>{thread.text}</MarkdownRenderer>
-                  </div>
-                  <span className="typing-cursor" aria-hidden="true" />
-                </div>
-              );
-            }
+            const bubbleClass = isUser
+              ? "chat-user"
+              : thread.kind === "tool" || thread.kind === "file" || thread.kind === "command"
+              ? "chat-tool"
+              : "chat-assistant";
             return (
-              <div key={thread.id} className="message-chunk">
-                <MarkdownRenderer>{thread.text}</MarkdownRenderer>
+              <div key={thread.id} className={`chat-bubble ${bubbleClass}`}>
+                <div className="chat-bubble-meta">
+                  <span className="badge">{thread.agent || (isUser ? "You" : "Assistant")}</span>
+                </div>
+                <div className="chat-bubble-text">
+                  <MarkdownRenderer>{thread.text}</MarkdownRenderer>
+                  {isLive && !isUser && thread.kind === "message" && (
+                    <span className={thread.done ? "typing-cursor done" : "typing-cursor"} aria-hidden="true" />
+                  )}
+                </div>
               </div>
             );
           })}

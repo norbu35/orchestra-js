@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal FastAPI control plane for the Python orchestrator."""
+"""Minimal FastAPI control plane for Python orchestrator."""
 import asyncio
 import json
 import logging
@@ -7,22 +7,34 @@ import logging.handlers
 import sys
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.config import load_config  # noqa: E402
 from infra.opencode_adapter import OpencodeAdapter  # noqa: E402
+from infra.performance_metrics import (
+    calculate_performance_metrics,
+    calculate_agent_metrics,
+    calculate_phase_metrics,
+    format_metrics_summary,
+    AgentMetrics,
+    PhaseMetrics,
+    PerformanceMetrics,
+)  # noqa: E402
 from engine.scheduler import Scheduler  # noqa: E402
 from engine.worktrees import WorktreeConfig, WorktreeManager  # noqa: E402
 from engine.state_machine import StateMachine  # noqa: E402
 from infra.store import Store  # noqa: E402
 from infra.event_bus import EventBus  # noqa: E402
+from project_handler import ProjectHandler  # noqa: E402
 
 config = load_config()
 PLAN_PATH = str(config.plan_path)
@@ -83,6 +95,15 @@ opencode_logger.addHandler(opencode_file_handler)
 logger = api_logger
 
 app = FastAPI(title="Orchestrator API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 event_bus = EventBus()
 store = Store(DB_PATH, LOG_DIR, event_bus)
 state_machine = StateMachine(config.artifacts_dir)
@@ -112,6 +133,7 @@ scheduler = Scheduler(
     state_machine,
     MAX_CONCURRENCY,
     config.max_phase_attempts,
+    config.opencode_wait_seconds,
     config.artifacts_dir,
     config.project_root,
     config.workspace_dir,
@@ -122,6 +144,7 @@ scheduler = Scheduler(
     config.plan_repair_max_attempts,
     worktree_manager=worktree_manager,
     model_pool=list(config.opencode_model_pool),
+    plan_repair_model=config.plan_repair_model,
 )
 
 
@@ -137,20 +160,35 @@ class RunRequest(BaseModel):
 
 @app.on_event("startup")
 async def startup() -> None:
+    for path in (
+        config.workspace_dir,
+        config.tests_dir,
+        config.docs_dir,
+        config.opencode_directory,
+        config.artifacts_dir,
+        config.worktree_root,
+    ):
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except Exception as exc:
+            logger.warning("Failed to ensure directory exists: %s (%s)", path, exc)
+
     store.init_db()
     logger.info("orchestrator startup plan_path=%s db=%s log_dir=%s", PLAN_PATH, DB_PATH, LOG_DIR)
     worktree_manager.initialize()
-    
-    async def heartbeat_loop():
-        while True:
-            await asyncio.sleep(5)
-            event_bus.emit_heartbeat()
+    await event_bus.start()
 
-    asyncio.create_task(heartbeat_loop())
+
+@app.on_event("shutdown")
+async def shutdown() -> None:
+    await event_bus.stop()
 
 
 @app.middleware("http")
 async def log_requests(request, call_next):  # type: ignore[no-untyped-def]
+    if request.url.path in ["/api/ws"]:
+        return await call_next(request)
+    
     start = time.perf_counter()
     try:
         response = await call_next(request)
@@ -269,6 +307,139 @@ def list_logs() -> list[dict]:
 @app.get("/api/agent-logs")
 def list_agent_logs(limit: int = Query(200, ge=1, le=2000)) -> list[dict]:
     return store.list_agent_logs(limit=limit)
+
+@app.get("/api/agent-logs/export")
+def export_agent_logs(
+    task_id: str | None = Query(None),
+    phase: str | None = Query(None),
+    agent_name: str | None = Query(None),
+    error_category: str | None = Query(None),
+    format: str = Query("json", pattern="^(json|csv)$"),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+) -> dict:
+    """
+    Export agent logs with optional filters.
+
+    Query parameters:
+    - task_id: Filter by task ID
+    - phase: Filter by phase (implement, review, patch, qa, docs)
+    - agent_name: Filter by agent name
+    - error_category: Filter by error category
+    - format: Output format - json or csv (default: json)
+    - start_date: Start date in ISO format (e.g., 2024-01-01T00:00:00Z)
+    - end_date: End date in ISO format (e.g., 2024-01-31T23:59:59Z)
+    """
+    logs = store.list_agent_logs(limit=10000)
+
+    filtered_logs = logs
+    if task_id:
+        filtered_logs = [log for log in filtered_logs if log.get("task_id") == task_id]
+    if phase:
+        filtered_logs = [log for log in filtered_logs if log.get("phase") == phase]
+    if agent_name:
+        filtered_logs = [log for log in filtered_logs if log.get("agent_name") == agent_name]
+    if error_category:
+        filtered_logs = [log for log in filtered_logs if log.get("error_category") == error_category]
+
+    if start_date:
+        try:
+            start_dt = datetime.fromisoformat(start_date)
+            filtered_logs = [log for log in filtered_logs if datetime.fromisoformat(log["ts"]) >= start_dt]
+        except ValueError:
+            pass
+
+    if end_date:
+        try:
+            end_dt = datetime.fromisoformat(end_date)
+            filtered_logs = [log for log in filtered_logs if datetime.fromisoformat(log["ts"]) <= end_dt]
+        except ValueError:
+            pass
+
+    if format == "csv":
+        csv_data = "id,ts,task_id,phase,agent_name,model_provider,model_id,source,prompt_summary,correlation_id,error_type,error_category,retryable,tokens_in,tokens_out,duration_ms,attempt,is_timeout\n"
+        for log in filtered_logs:
+            csv_data += f"{log['id']},{log['ts']},{log.get('task_id', '')},{log.get('phase', '')},{log.get('agent_name', '')},{log.get('model_provider', '')},{log.get('model_id', '')},{log['source']},{log.get('prompt_summary', '')},{log.get('correlation_id', '')},{log.get('error_type', '')},{log.get('error_category', '')},{log.get('retryable', '')},{log.get('tokens_in', '')},{log.get('tokens_out', '')},{log.get('duration_ms', '')},{log.get('attempt', '')},{log.get('is_timeout', '')}\n"
+        return {
+            "format": "csv",
+            "count": len(filtered_logs),
+            "data": csv_data,
+        }
+
+    return {
+        "format": "json",
+        "count": len(filtered_logs),
+        "data": filtered_logs,
+    }
+
+@app.get("/api/logs/export")
+def export_logs(
+    level: str | None = Query(None),
+    task_id: str | None = Query(None),
+    format: str = Query("json", pattern="^(json|csv)$"),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+) -> dict:
+    """
+    Export system logs with optional filters.
+
+    Query parameters:
+    - level: Filter by log level (info, warn, error)
+    - task_id: Filter by task ID
+    - format: Output format - json or csv (default: json)
+    - start_date: Start date in ISO format
+    - end_date: End date in ISO format
+    """
+    logs = store.list_logs(limit=10000)
+
+    filtered_logs = logs
+    if level:
+        filtered_logs = [log for log in filtered_logs if log.get("level") == level]
+    if task_id:
+        filtered_logs = [log for log in filtered_logs if log.get("task_id") == task_id]
+
+    if start_date:
+        try:
+            start_dt = datetime.fromisoformat(start_date)
+            filtered_logs = [log for log in filtered_logs if datetime.fromisoformat(log["ts"]) >= start_dt]
+        except ValueError:
+            pass
+
+    if end_date:
+        try:
+            end_dt = datetime.fromisoformat(end_date)
+            filtered_logs = [log for log in filtered_logs if datetime.fromisoformat(log["ts"]) <= end_dt]
+        except ValueError:
+            pass
+
+    if format == "csv":
+        csv_data = "id,ts,task_id,level,message\n"
+        for log in filtered_logs:
+            csv_data += f"{log['id']},{log['ts']},{log.get('task_id', '')},{log['level']},{log['message']}\n"
+        return {
+            "format": "csv",
+            "count": len(filtered_logs),
+            "data": csv_data,
+        }
+
+    return {
+        "format": "json",
+        "count": len(filtered_logs),
+        "data": filtered_logs,
+    }
+
+
+@app.websocket("/api/ws")
+async def websocket_endpoint(websocket: WebSocket) -> None:
+    """
+    WebSocket endpoint for real-time orchestrator events.
+
+    This replaces SSE for better bidirectional communication
+    and reduced latency.
+    """
+    await websocket.accept()
+    await event_bus.subscribe_websocket(websocket)
+
 
 @app.get("/api/stream")
 async def stream_events(request: Request) -> StreamingResponse:
@@ -389,14 +560,15 @@ def opencode_events() -> StreamingResponse:
                         text = json.dumps(payload, ensure_ascii=True)
                         yield f"event: message\ndata: {text}\n\n".encode("utf-8")
             except Exception as exc:
-                logger.exception("opencode event stream error")
+                logger.warning("opencode event stream error (retry in %.1fs): %s", backoff, exc)
                 payload = {
                     "type": "opencode.error",
                     "properties": {"message": str(exc)},
                 }
                 text = json.dumps(payload, ensure_ascii=True)
                 yield f"event: message\ndata: {text}\n\n".encode("utf-8")
-                time.sleep(5)
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 30.0)
                 continue
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -418,3 +590,231 @@ def retry_task(task_id: str) -> dict:
     store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
     store.add_log_event("info", "task.retry_requested", task_id, step="scheduler")
     return {"status": "retrying"}
+
+
+@app.get("/api/metrics")
+def get_performance_metrics(
+    task_id: str | None = Query(None),
+    phase: str | None = Query(None),
+    agent_name: str | None = Query(None),
+    limit: int = Query(200, ge=1, le=10000),
+) -> dict:
+    """
+    Get performance metrics from agent logs.
+
+    Query parameters:
+    - task_id: Filter by task ID
+    - phase: Filter by phase
+    - agent_name: Filter by agent name
+    - limit: Number of recent logs to include (default: 200, max: 10000)
+    """
+    logs = store.list_agent_logs(limit=limit)
+
+    if task_id:
+        logs = [log for log in logs if log.get("task_id") == task_id]
+    if phase:
+        logs = [log for log in logs if log.get("phase") == phase]
+    if agent_name:
+        logs = [log for log in logs if log.get("agent_name") == agent_name]
+
+    performance_metrics = calculate_performance_metrics(logs)
+    agent_metrics = calculate_agent_metrics(logs)
+
+    return {
+        "performance": format_metrics_summary(performance_metrics),
+        "by_agent": [
+            {
+                "agent_name": metrics.agent_name,
+                "total_requests": metrics.total_requests,
+                "successful_requests": metrics.successful_requests,
+                "avg_duration_ms": round(metrics.avg_duration_ms, 2),
+                "avg_tokens_in": round(metrics.avg_tokens_in, 2),
+                "avg_tokens_out": round(metrics.avg_tokens_out, 2),
+            }
+            for metrics in agent_metrics.values()
+        ],
+        "filters_applied": {
+            "task_id": task_id,
+            "phase": phase,
+            "agent_name": agent_name,
+        },
+    }
+
+
+@app.get("/api/metrics/phases")
+def get_phase_metrics(
+    task_id: str | None = Query(None),
+) -> dict:
+    """
+    Get metrics per phase from task runs.
+
+    Query parameters:
+    - task_id: Filter by task ID (optional)
+    """
+    task_runs = store.list_active_runs()
+
+    if task_id:
+        task_runs = [run for run in task_runs if run.get("task_id") == task_id]
+
+    phase_metrics = calculate_phase_metrics(task_runs)
+
+    return {
+        "by_phase": [
+            {
+                "phase": metrics.phase,
+                "total_attempts": metrics.total_attempts,
+                "successful_attempts": metrics.successful_attempts,
+                "failed_attempts": metrics.failed_attempts,
+                "retried_attempts": metrics.retried_attempts,
+                "avg_duration_ms": round(metrics.avg_duration_ms, 2),
+            }
+            for metrics in phase_metrics.values()
+        ],
+        "filters_applied": {
+            "task_id": task_id,
+        },
+    }
+
+@app.post("/api/logs/retention/apply")
+def apply_log_retention(days_to_keep: int = Query(30, ge=1, le=365)) -> dict:
+    """
+    Apply log retention policy by deleting logs older than specified days.
+
+    Query parameters:
+    - days_to_keep: Number of days to retain logs for (default: 30, min: 1, max: 365)
+    """
+    result = store.delete_old_logs(days_to_keep=days_to_keep)
+    store.add_log_event(
+        "info",
+        "logs.retention.applied",
+        None,
+        step="admin",
+        days_kept=days_to_keep,
+        system_logs_deleted=result["system_logs_deleted"],
+        agent_logs_deleted=result["agent_logs_deleted"],
+    )
+    return result
+
+
+@app.get("/api/logs/retention/stats")
+def get_retention_stats() -> dict:
+    """
+    Get statistics about log retention and age distribution.
+    """
+    stats = store.get_retention_stats()
+    return stats
+
+
+project_handler = ProjectHandler()
+
+
+class RegisterProjectRequest(BaseModel):
+    path: str
+    name: str | None = None
+    opencode_port: int = 4096
+    orchestrator_port: int = 8000
+    web_port: int = 5173
+
+
+class SetActiveProjectRequest(BaseModel):
+    name: str
+
+
+class DiscoverProjectsRequest(BaseModel):
+    paths: list[str] = []
+
+
+@app.get("/api/projects")
+def list_projects() -> dict:
+    """
+    List all registered projects.
+    """
+    return {"projects": project_handler.list_projects()}
+
+
+@app.get("/api/projects/active")
+def get_active_project() -> dict:
+    """
+    Get the currently active project.
+    """
+    active = project_handler.get_active_project()
+    return {"active": active}
+
+
+@app.post("/api/projects/register")
+def register_project(req: RegisterProjectRequest) -> dict:
+    """
+    Register a new project.
+    """
+    try:
+        project = project_handler.register_project(
+            path=req.path,
+            name=req.name,
+            opencode_port=req.opencode_port,
+            orchestrator_port=req.orchestrator_port,
+            web_port=req.web_port,
+        )
+        return {
+            "status": "registered",
+            "project": {
+                "name": project.name,
+                "path": project.path,
+                "opencode_port": project.opencode_port,
+                "orchestrator_port": project.orchestrator_port,
+                "web_port": project.web_port,
+            },
+        }
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/projects/unregister/{name}")
+def unregister_project(name: str) -> dict:
+    """
+    Unregister a project.
+    """
+    if project_handler.unregister_project(name):
+        return {"status": "unregistered", "name": name}
+    raise HTTPException(404, f"Project not found: {name}")
+
+
+@app.post("/api/projects/active")
+def set_active_project(req: SetActiveProjectRequest) -> dict:
+    """
+    Set the active project.
+    """
+    if project_handler.set_active_project(req.name):
+        project_handler.update_last_opened(req.name)
+        return {"status": "active", "name": req.name}
+    raise HTTPException(404, f"Project not found: {req.name}")
+
+
+@app.post("/api/projects/discover")
+def discover_projects(req: DiscoverProjectsRequest) -> dict:
+    """
+    Discover Orchestra projects in the specified paths.
+    """
+    default_paths = [str(Path.home()), "/workspace", "/Users"]
+    search_paths = req.paths if req.paths else default_paths
+    discovered = project_handler.discover_projects(search_paths)
+    return {"discovered": discovered}
+
+
+@app.get("/api/projects/{name}/ports")
+def get_project_ports(name: str) -> dict:
+    """
+    Get port configuration for a project.
+    """
+    ports = project_handler.get_project_ports(name)
+    if ports:
+        return {"name": name, "ports": ports}
+    raise HTTPException(404, f"Project not found: {name}")
+
+
+@app.get("/api/projects/check/{path:path}")
+def check_project(path: str) -> dict:
+    """
+    Check if a path is an Orchestra project.
+    """
+    is_project = project_handler.is_orchestra_project(path)
+    return {"path": path, "is_orchestra_project": is_project}

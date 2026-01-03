@@ -10,8 +10,15 @@ export const useAutoScroll = (
     if (!enabled) return;
     const node = ref.current;
     if (!node) return;
-    requestAnimationFrame(() => {
-      node.scrollTop = node.scrollHeight;
-    });
+    
+    const threshold = 100;
+    const isNearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < threshold;
+    
+    if (isNearBottom) {
+      node.scrollTo({
+        top: node.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
   }, [enabled, ref, ...deps]);
 };

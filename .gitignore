@@ -20,8 +20,15 @@ yarn-error.log*
 *.out
 artifacts/
 
+# Orchestra project files (should only exist in projects, not in orchestrator app)
+.orchestra/
+state.db
+orchestrator.pid
+*_run.log
+
 # Environment variables
 .env
+.env.backup
 .env.local
 .env.*.local
 
@@ -37,6 +44,12 @@ artifacts/
 *.db
 *.sqlite
 *.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.python-version
 
 # Temporary files
 tmp/

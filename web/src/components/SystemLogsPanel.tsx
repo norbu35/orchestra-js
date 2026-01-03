@@ -1,3 +1,4 @@
+import React from "react";
 import { formatTimestamp, formatTitle } from "../lib/format";
 import type { Log } from "../lib/types";
 
@@ -11,7 +12,9 @@ type SystemLogsPanelProps = {
   setLogLevelFilter: (value: string) => void;
   onlyAlerts: boolean;
   setOnlyAlerts: (value: boolean | ((prev: boolean) => boolean)) => void;
-  renderSystemLogMessage: (log: Log, options?: { showTaskBadge?: boolean }) => JSX.Element;
+  renderSystemLogMessage: (log: Log, options?: { showTaskBadge?: boolean }) => React.ReactElement;
+  onExport: () => void;
+  onTaskClick: (taskId: string) => void;
 };
 
 export const SystemLogsPanel = ({
@@ -24,7 +27,9 @@ export const SystemLogsPanel = ({
   setLogLevelFilter,
   onlyAlerts,
   setOnlyAlerts,
-  renderSystemLogMessage
+  renderSystemLogMessage,
+  onExport,
+  onTaskClick
 }: SystemLogsPanelProps) => (
   <section className="panel" id="system-logs">
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -65,6 +70,9 @@ export const SystemLogsPanel = ({
           value={logFilter}
           onChange={(e) => setLogFilter(e.target.value)}
         />
+        <button className="chip" onClick={onExport} type="button">
+          Export
+        </button>
       </div>
     </div>
     <div className="system-log-scroll">
@@ -88,7 +96,18 @@ export const SystemLogsPanel = ({
                   <span className="badge" style={{ borderColor: levelColor, color: levelColor }}>
                     {formatTitle(l.level || "info")}
                   </span>
-                  {l.task_id && <span className="badge">Task {l.task_id}</span>}
+                  {l.task_id && (
+                    <a
+                      href="#"
+                      className="task-id-link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onTaskClick(l.task_id!);
+                      }}
+                    >
+                      Task {l.task_id}
+                    </a>
+                  )}
                 </div>
               </div>
               <div className="system-log-body">{renderSystemLogMessage(l, { showTaskBadge: false })}</div>

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ class OrchestratorConfig:
     tests_manifest_path: Path
     docs_policy_path: Path
     plan_repair_max_attempts: int
+    plan_repair_model: str
     worktree_strategy: str
     worktree_root: Path
     worktree_base_branch: str
@@ -51,10 +53,37 @@ class ModelSpec:
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[1]
+    """Return the Orchestra repo root (not the orchestrator package root).
+
+    This repo is a monorepo containing `orchestrator/` and `web/`. When running
+    the API directly (e.g. `uvicorn api.app:app`) without environment variables,
+    defaulting to the package root causes paths like `.orchestra/...` to resolve
+    under `orchestrator/`, which is surprising and breaks plan loading.
+
+    If this code is vendored into a standalone orchestrator-only repo (no `web/`),
+    fall back to the package root.
+    """
+    here = Path(__file__).resolve()
+    for candidate in here.parents:
+        if (candidate / "orchestrator").is_dir() and (candidate / "web").is_dir():
+            return candidate
+    return here.parents[1]
 
 
-def _resolve_path(path: Path, base: Path) -> Path:
+def _detect_project_root(start: Path) -> Path | None:
+    """Walk up from `start` to find an Orchestra project root."""
+    current = start.resolve()
+    while True:
+        if (current / ".orchestra" / "config").exists() or (current / ".env").exists():
+            return current
+        if current.parent == current:
+            return None
+        current = current.parent
+
+
+def _resolve_path(path: Path, base: Path, expand_user: bool = True) -> Path:
+    if expand_user:
+        path = path.expanduser()
     return path if path.is_absolute() else (base / path)
 
 
@@ -86,6 +115,31 @@ def _load_project_config(project_root: Path) -> dict[str, Any]:
     return {}
 
 
+def _validate_project_config(project_root: Path, config: dict[str, Any]) -> list[str]:
+    warnings: list[str] = []
+
+    expected_defaults = {
+        "workspace_dir": str(project_root / "src"),
+        "tests_dir": str(project_root / "test"),
+        "docs_dir": str(project_root / "docs"),
+        "artifacts_dir": str(project_root / ".orchestra" / "artifacts"),
+        "state_db": str(project_root / ".orchestra" / "state.db"),
+        "log_dir": str(project_root / ".orchestra" / "logs"),
+    }
+
+    # Check directory configuration
+    directories = config.get("directories", {})
+    if isinstance(directories, dict):
+        for key, expected_path in expected_defaults.items():
+            actual_path = directories.get(key)
+            if actual_path and actual_path != expected_path:
+                warnings.append(
+                    f"Custom {key} in project config: {actual_path} (default would be {expected_path})"
+                )
+
+    return warnings
+
+
 def _merge_config(env: dict[str, str], project_config: dict[str, Any]) -> dict[str, str]:
     merged = dict(env)
 
@@ -96,25 +150,66 @@ def _merge_config(env: dict[str, str], project_config: dict[str, Any]) -> dict[s
             merged[key] = str(value)
         elif isinstance(value, str):
             merged[key] = value
+        elif isinstance(value, dict):
+            for nested_key, nested_value in value.items():
+                env_key = _config_env_key(str(key), str(nested_key))
+                if isinstance(nested_value, bool):
+                    merged[env_key] = "true" if nested_value else "false"
+                elif isinstance(nested_value, int):
+                    merged[env_key] = str(nested_value)
+                elif isinstance(nested_value, str):
+                    merged[env_key] = nested_value
+                else:
+                    merged[env_key] = str(nested_value)
         else:
             merged[key] = str(value)
 
     return merged
 
 
-def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
-    env = env or os.environ
-    root_dir = Path(env.get("ORCHESTRA_ROOT", str(_repo_root()))).expanduser()
+def _config_env_key(section: str, key: str) -> str:
+    section_key = section.strip().lower()
+    nested_key = key.strip().lower()
 
-    project_root_env = env.get("PROJECT_ROOT", "")
+    if section_key == "opencode":
+        if nested_key == "plan_repair_model":
+            return "PLAN_REPAIR_MODEL"
+        return f"OPENCODE_{key}".upper().replace("-", "_")
+
+    if section_key == "worktree":
+        return f"WORKTREE_{key}".upper().replace("-", "_")
+
+    if section_key == "directories":
+        if nested_key == "worktrees_dir":
+            return "WORKTREE_ROOT"
+        return key.upper().replace("-", "_")
+
+    # limits and any unknown sections default to unprefixed env vars
+    return key.upper().replace("-", "_")
+
+
+def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
+    env_dict = env or dict(os.environ)
+    root_dir = Path(env_dict.get("ORCHESTRA_ROOT", str(_repo_root()))).expanduser()
+
+    project_root_env = env_dict.get("PROJECT_ROOT", "")
     if not project_root_env:
-        project_root = root_dir
+        detected = _detect_project_root(Path.cwd())
+        if detected is None:
+            detected = _detect_project_root(root_dir)
+        project_root = detected or root_dir
     else:
         project_root = Path(project_root_env).expanduser()
         project_root = _resolve_path(project_root, root_dir)
 
     project_config = _load_project_config(project_root)
-    effective_env = _merge_config(env, project_config)
+
+    # Validate project config and issue warnings for non-standard paths
+    config_warnings = _validate_project_config(project_root, project_config)
+    for warning in config_warnings:
+        warnings.warn(f"[config] {warning}")
+
+    effective_env = _merge_config(env_dict, project_config)
 
     workspace_dir = Path(effective_env.get("WORKSPACE_DIR", str(project_root / "src"))).expanduser()
     workspace_dir = _resolve_path(workspace_dir, project_root)
@@ -156,6 +251,7 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
     ).expanduser()
     docs_policy_path = _resolve_path(docs_policy_path, project_root)
     plan_repair_max_attempts = int(effective_env.get("PLAN_REPAIR_MAX_ATTEMPTS", "2"))
+    plan_repair_model = effective_env.get("PLAN_REPAIR_MODEL", "")
     worktree_strategy = effective_env.get("WORKTREE_STRATEGY", "per_task").strip().lower()
     worktree_root = Path(
         effective_env.get("WORKTREE_ROOT", str(project_root / ".orchestra" / "worktrees"))
@@ -191,6 +287,7 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
         tests_manifest_path=tests_manifest_path,
         docs_policy_path=docs_policy_path,
         plan_repair_max_attempts=plan_repair_max_attempts,
+        plan_repair_model=plan_repair_model,
         worktree_strategy=worktree_strategy,
         worktree_root=worktree_root,
         worktree_base_branch=worktree_base_branch,

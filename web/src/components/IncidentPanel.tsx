@@ -1,0 +1,119 @@
+import { formatTimestamp } from "../lib/format";
+import type { Incident } from "../lib/types";
+
+type IncidentPanelProps = {
+  incidents: Incident[];
+  onAcknowledge: (incidentId: string) => void;
+  onClearAll: () => void;
+  onNavigateToEvent: (eventId: string) => void;
+  onFilterByTask: (taskId: string) => void;
+};
+
+export const IncidentPanel = ({
+  incidents,
+  onAcknowledge,
+  onClearAll,
+  onNavigateToEvent,
+  onFilterByTask
+}: IncidentPanelProps) => {
+  const sortedIncidents = [...incidents].sort(
+    (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+  );
+
+  const criticalCount = incidents.filter(i => i.severity === "critical").length;
+  const highCount = incidents.filter(i => i.severity === "high").length;
+  const unacknowledgedCount = incidents.filter(i => !i.acknowledged).length;
+
+  return (
+    <section className="panel incident-panel" id="incidents">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <h2 style={{ margin: 0 }}>Incidents</h2>
+          <span className="badge">{incidents.length}</span>
+          {criticalCount > 0 && (
+            <span className="badge status-pill status-blocked">{criticalCount} Critical</span>
+          )}
+          {highCount > 0 && (
+            <span className="badge status-pill status-running">{highCount} High</span>
+          )}
+          {unacknowledgedCount > 0 && (
+            <span className="badge status-pill status-pending">{unacknowledgedCount} New</span>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {incidents.length > 0 && (
+            <button className="danger" onClick={onClearAll} type="button">
+              Clear All
+            </button>
+          )}
+        </div>
+      </div>
+
+      {sortedIncidents.length === 0 ? (
+        <div className="notice" style={{ marginTop: 12 }}>
+          No incidents recorded. System is healthy.
+        </div>
+      ) : (
+        <div className="incident-list">
+          {sortedIncidents.map((incident) => (
+            <div
+              key={incident.id}
+              className={`incident-card severity-${incident.severity} ${incident.acknowledged ? "acknowledged" : ""}`}
+            >
+              <div className="incident-header">
+                <span className="incident-title">{incident.type.charAt(0).toUpperCase() + incident.type.slice(1)}</span>
+                <span className={`incident-severity ${incident.severity}`}>
+                  {incident.severity}
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                  {formatTimestamp(incident.ts)}
+                </span>
+              </div>
+
+              <div className="incident-meta">
+                <span className="badge">{incident.source}</span>
+                {incident.taskId && (
+                  <a
+                    href="#"
+                    className="task-id-link"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onFilterByTask(incident.taskId!);
+                    }}
+                  >
+                    Task {incident.taskId}
+                  </a>
+                )}
+              </div>
+
+              <div className="incident-message">
+                {incident.message}
+              </div>
+
+              <div className="incident-actions">
+                {!incident.acknowledged && (
+                  <button
+                    className="acknowledge-button"
+                    onClick={() => onAcknowledge(incident.id)}
+                    type="button"
+                  >
+                    Acknowledge
+                  </button>
+                )}
+                {incident.relatedEventIds.length > 0 && (
+                  <button
+                    className="acknowledge-button"
+                    onClick={() => onNavigateToEvent(incident.relatedEventIds[0])}
+                    type="button"
+                  >
+                    View Source Event
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};

@@ -184,6 +184,7 @@ if ! prompt_yes_no "Apply these settings? (y/N): " "N"; then
 fi
 
 mkdir -p "$ORCHESTRA_DIR" "$ARTIFACTS_DIR" "$WORKTREES_DIR" "$LOGS_DIR" "$(dirname "$DEFAULT_STATE_DB")"
+mkdir -p "$WORKSPACE_DIR" "$TESTS_DIR" "$DOCS_DIR"
 
 cat <<EOF_TOML > "$CONFIG_FILE"
 # Orchestra Project Configuration

@@ -1,8 +1,18 @@
 import type { RefObject } from "react";
-import { Fragment } from "react";
+import React, { Fragment } from "react";
+import { useState, useCallback } from "react";
 
 import { formatTimestamp } from "../lib/format";
 import type { Log } from "../lib/types";
+import {
+  formatDuration,
+  formatErrorCategory,
+  formatRetryable,
+  truncateCorrelationId,
+  formatPhaseName,
+  getAgentLogMetadata,
+  formatAgentFilterLabel,
+} from "../lib/logParsing";
 
 type AgentLogsPanelProps = {
   agentLogFilter: string;
@@ -26,10 +36,14 @@ type AgentLogsPanelProps = {
   formatAgentFilterLabel: (value: string, kind: "type" | "agent" | "model") => string;
   orderedAgentLogs: Log[];
   getAgentLogTokenSummary: (log: Log) => { input: unknown; output: unknown } | null;
-  renderAgentLogMessage: (log: Log) => JSX.Element;
+  renderAgentLogMessage: (log: Log) => React.ReactElement;
   agentLogsRef: RefObject<HTMLDivElement | null>;
   followAgentLogs: boolean;
   setFollowAgentLogs: (value: boolean | ((prev: boolean) => boolean)) => void;
+  onExport: () => void;
+  onTaskClick: (taskId: string) => void;
+  showAdvanced: boolean;
+  setShowAdvanced: (value: boolean) => void;
 };
 
 export const AgentLogsPanel = ({
@@ -53,7 +67,11 @@ export const AgentLogsPanel = ({
   renderAgentLogMessage,
   agentLogsRef,
   followAgentLogs,
-  setFollowAgentLogs
+  setFollowAgentLogs,
+  onExport,
+  onTaskClick,
+  showAdvanced,
+  setShowAdvanced
 }: AgentLogsPanelProps) => (
   <section className="panel agent-logs-panel" id="agent-logs">
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -77,6 +95,13 @@ export const AgentLogsPanel = ({
               </option>
             ))}
           </select>
+          <button
+            className={`chip ${showAdvanced ? "active" : ""}`}
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            type="button"
+          >
+            {showAdvanced ? "Simple" : "Advanced"}
+          </button>
           <button className="danger" onClick={clearLogs} type="button">
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -86,61 +111,27 @@ export const AgentLogsPanel = ({
             </svg>
             Clear Logs
           </button>
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <div className="chip-group">
-          <button className="chip" type="button" onClick={() => setAllAgentFilters(true)}>
-            All
+          <button className="chip" onClick={onExport} type="button">
+            Export
           </button>
-          <button className="chip" type="button" onClick={() => setAllAgentFilters(false)}>
-            None
-          </button>
-        </div>
-        <div className="chip-group">
-          <span className="chip-label">Type</span>
-          {sortFilterEntries(agentFilterCounts.typeCounts).map(([key, count]) => (
-            <button
-              key={key}
-              className={`chip ${agentTypeFilters[key] ? "active" : ""}`}
-              onClick={() => setAgentTypeFilters((prev) => ({ ...prev, [key]: !prev[key] }))}
-              type="button"
-            >
-              {formatAgentFilterLabel(key, "type")}
-              <span className="chip-count">{count}</span>
-            </button>
-          ))}
-        </div>
-        <div className="chip-group">
-          <span className="chip-label">Agent</span>
-          {sortFilterEntries(agentFilterCounts.agentCounts).map(([key, count]) => (
-            <button
-              key={key}
-              className={`chip ${agentNameFilters[key] ? "active" : ""}`}
-              onClick={() => setAgentNameFilters((prev) => ({ ...prev, [key]: !prev[key] }))}
-              type="button"
-            >
-              {formatAgentFilterLabel(key, "agent")}
-              <span className="chip-count">{count}</span>
-            </button>
-          ))}
-        </div>
-        <div className="chip-group">
-          <span className="chip-label">Model</span>
-          {sortFilterEntries(agentFilterCounts.modelCounts).map(([key, count]) => (
-            <button
-              key={key}
-              className={`chip ${agentModelFilters[key] ? "active" : ""}`}
-              onClick={() => setAgentModelFilters((prev) => ({ ...prev, [key]: !prev[key] }))}
-              type="button"
-            >
-              {formatAgentFilterLabel(key, "model")}
-              <span className="chip-count">{count}</span>
-            </button>
-          ))}
         </div>
       </div>
     </div>
+    {showAdvanced && (
+      <div style={{ display: "flex", gap: 8, padding: "10px 0", flexWrap: "wrap" }}>
+        <span className="chip-label">Filters:</span>
+        {["transient", "permanent", "artifact", "timeout"].map(cat => (
+          <button
+            key={cat}
+            className={`chip ${agentTypeFilters[cat] ? "active" : ""}`}
+            onClick={() => setAgentTypeFilters((prev: Record<string, boolean>) => ({ ...prev, [cat]: !prev[cat] }))}
+            type="button"
+          >
+            {formatAgentFilterLabel(cat, "type")}
+          </button>
+        ))}
+      </div>
+    )}
     <div
       className="agent-logs-scroll"
       ref={agentLogsRef}
@@ -157,35 +148,88 @@ export const AgentLogsPanel = ({
             <th>Time</th>
             <th>Task</th>
             <th>Source</th>
-            <th>Meta</th>
+            {showAdvanced ? <th>Phase</th> : <th>Meta</th>}
+            {showAdvanced && <th>Correlation ID</th>}
+            {showAdvanced && <th>Error</th>}
+            {showAdvanced && <th>Duration</th>}
           </tr>
         </thead>
         <tbody>
           {orderedAgentLogs.map((l) => {
             const tokenMeta = getAgentLogTokenSummary(l);
+            const logMeta = getAgentLogMetadata(l);
             return (
               <Fragment key={l.id}>
                 <tr className="agent-log-meta">
                   <td>{formatTimestamp(l.ts)}</td>
-                  <td>{l.task_id || "-"}</td>
-                  <td>{l.source || "-"}</td>
-                  <td className="agent-log-meta-detail">
-                    {tokenMeta ? (
-                      <div className="token-pills">
-                        {tokenMeta.input !== null && (
-                          <span className="badge token-badge">In {tokenMeta.input}</span>
-                        )}
-                        {tokenMeta.output !== null && (
-                          <span className="badge token-badge">Out {tokenMeta.output}</span>
-                        )}
-                      </div>
+                  <td>
+                    {l.task_id ? (
+                      <a
+                        href="#"
+                        className="task-id-link"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onTaskClick(l.task_id!);
+                        }}
+                      >
+                        {l.task_id}
+                      </a>
                     ) : (
-                      "Details"
+                      "-"
                     )}
                   </td>
+                  <td>{l.source || "-"}</td>
+                  {showAdvanced ? (
+                    <td>{logMeta.phase}</td>
+                  ) : (
+                    <td className="agent-log-meta-detail">
+                      {tokenMeta ? (
+                        <div className="token-pills">
+                          {tokenMeta.input !== null && (
+                            <span className="badge token-badge">In {String(tokenMeta.input)}</span>
+                          )}
+                          {tokenMeta.output !== null && (
+                            <span className="badge token-badge">Out {String(tokenMeta.output)}</span>
+                          )}
+                        </div>
+                      ) : (
+                        "Details"
+                      )}
+                    </td>
+                  )}
+                  {showAdvanced && (
+                    <td className="agent-log-meta-detail">
+                      <span className="correlation-id">{logMeta.correlationId}</span>
+                    </td>
+                  )}
+                  {showAdvanced && (
+                    <td className="agent-log-meta-detail">
+                      {logMeta.errorCategory.label !== "-" && (
+                        <span className={`badge error-category-badge ${logMeta.errorCategory.className}`}>
+                          {logMeta.errorCategory.label}
+                        </span>
+                      )}
+                      {logMeta.retryable.label !== "-" && (
+                        <span className={`badge retryable-badge ${logMeta.retryable.className}`}>
+                          {logMeta.retryable.label}
+                        </span>
+                      )}
+                      {logMeta.isTimeout && (
+                        <span className="badge timeout-badge">Timeout</span>
+                      )}
+                      {l.attempt && (
+                        <span className="badge attempt-badge">Attempt {l.attempt}</span>
+                      )}
+                    </td>
+                  )}
+                  {showAdvanced && (
+                    <td className="agent-log-meta-detail">
+                      <span className="duration">{logMeta.duration}</span>
+                    </td>
+                  )}
                 </tr>
                 <tr className="agent-log-body">
-                  <td colSpan={4} className="agent-log-body-cell">
+                  <td colSpan={showAdvanced ? 6 : 4} className="agent-log-body-cell">
                     <div className="agent-log-body-label">Message</div>
                     <div className="agent-log-body-divider" aria-hidden="true" />
                     {renderAgentLogMessage(l)}

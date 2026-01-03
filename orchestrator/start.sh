@@ -2,9 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly LOG_FILE="$ROOT/.orchestra/logs/startup.log"
-readonly PID_FILE="$ROOT/.orchestra/orchestrator.pid"
+readonly ORCHESTRA_ROOT="$(cd "$SCRIPT_DIR" && pwd)"
 readonly PORT=8000
 DEFAULT_OPENCODE_PORT=4096
 
@@ -16,7 +14,7 @@ ANSI_RESET='\033[0m'
 
 log() {
     local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $*"
-    echo -e "${ANSI_BLUE}[START]${ANSI_RESET} $msg" | tee -a "$LOG_FILE"
+    echo -e "${ANSI_BLUE}[START]${ANSI_RESET} $msg"
 }
 
 info() {
@@ -44,7 +42,7 @@ fail() {
 }
 
 cleanup_pid() {
-    if [ -f "$PID_FILE" ]; then
+    if [ -n "$PID_FILE" ] && [ -f "$PID_FILE" ]; then
         rm -f "$PID_FILE" 2>/dev/null || true
     fi
 }
@@ -224,11 +222,28 @@ validate_project() {
 setup_virtualenv() {
     log "Setting up Python virtual environment..."
 
-    check_dependency python3
+    local python_bin="python3"
+    if command -v python3 >/dev/null 2>&1; then
+        local python3_too_new
+        python3_too_new=$(python3 - <<'PY'
+import sys
+print("1" if sys.version_info >= (3, 14) else "0")
+PY
+        )
+        if [ "$python3_too_new" = "1" ]; then
+            if command -v python3.12 >/dev/null 2>&1; then
+                python_bin="python3.12"
+            elif command -v python3.13 >/dev/null 2>&1; then
+                python_bin="python3.13"
+            fi
+        fi
+    fi
+
+    check_dependency "$python_bin"
 
     if [ ! -d "$SCRIPT_DIR/.venv" ]; then
         info "Creating new virtual environment..."
-        python3 -m venv "$SCRIPT_DIR/.venv"
+        "$python_bin" -m venv "$SCRIPT_DIR/.venv"
     else
         log "Using existing virtual environment"
     fi
@@ -262,7 +277,7 @@ PY
 
     if [ "$NEED_INSTALL" -eq 1 ]; then
         log "Dependencies changed, reinstalling..."
-        if ! pip install --quiet --pre -r "$SCRIPT_DIR/requirements.txt" 2>&1 | grep -v "already satisfied" | grep -v "Requirement already satisfied" || true; then
+        if ! pip install --quiet -r "$SCRIPT_DIR/requirements.txt" 2>&1 | grep -v "already satisfied" | grep -v "Requirement already satisfied" || true; then
             warn "Some pip installations had warnings (continuing anyway)"
         fi
         echo "$REQS_HASH" > "$REQS_HASH_FILE"
@@ -274,48 +289,161 @@ PY
 
 setup_directories() {
     log "Creating required directories..."
-    mkdir -p "$ARTIFACTS_DIR" "$LOG_DIR" "$TESTS_DIR" "$DOCS_DIR" "$(dirname "$STATE_DB")" "$(dirname "$LOG_FILE")"
+    local artifacts_dir="${ARTIFACTS_DIR:-$PROJECT_ROOT/.orchestra/artifacts}"
+    local tests_dir="${TESTS_DIR:-$PROJECT_ROOT/test}"
+    local docs_dir="${DOCS_DIR:-$PROJECT_ROOT/docs}"
+    local workspace_dir="${WORKSPACE_DIR:-$PROJECT_ROOT/src}"
+    local state_db_dir
+    state_db_dir="$(dirname "${STATE_DB:-$PROJECT_ROOT/.orchestra/state.db}")"
+    mkdir -p "$artifacts_dir" "$LOG_DIR" "$tests_dir" "$docs_dir" "$workspace_dir" "$state_db_dir" "$(dirname "$LOG_FILE")"
     success "Directories ready"
 }
 
-auto_detect_project() {
-    local search_root="${1:-$PWD}"
-    local config_path="$search_root/.orchestra/config"
-    local legacy_path="$search_root/.env"
+load_project_config() {
+    local config_path="$PROJECT_ROOT/.orchestra/config"
+    local legacy_path="$PROJECT_ROOT/.env"
 
     if [ -f "$config_path" ]; then
-        echo "$search_root"
-        return 0
+        info "Loading project config from $config_path"
+
+        if command -v python3 >/dev/null 2>&1; then
+            eval "$(python3 - "$config_path" << 'PYTHON_SCRIPT'
+import sys
+import os
+import shlex
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
+
+config_path = sys.argv[1]
+
+def env_key(section: str, key: str) -> str:
+    section_key = (section or "").strip().lower()
+    nested_key = (key or "").strip().lower()
+
+    if section_key == "directories":
+        mapping = {
+            "workspace_dir": "WORKSPACE_DIR",
+            "tests_dir": "TESTS_DIR",
+            "docs_dir": "DOCS_DIR",
+            "artifacts_dir": "ARTIFACTS_DIR",
+            "worktrees_dir": "WORKTREE_ROOT",
+            "state_db": "STATE_DB",
+            "log_dir": "LOG_DIR",
+        }
+        return mapping.get(nested_key, key.upper().replace("-", "_"))
+
+    if section_key == "limits":
+        mapping = {
+            "max_concurrency": "MAX_CONCURRENCY",
+            "max_phase_attempts": "MAX_PHASE_ATTEMPTS",
+            "plan_repair_max_attempts": "PLAN_REPAIR_MAX_ATTEMPTS",
+        }
+        return mapping.get(nested_key, key.upper().replace("-", "_"))
+
+    if section_key == "opencode":
+        mapping = {
+            "base_url": "OPENCODE_BASE_URL",
+            "model_provider": "OPENCODE_MODEL_PROVIDER",
+            "model_id": "OPENCODE_MODEL_ID",
+            "model_pool": "OPENCODE_MODEL_POOL",
+            "wait_seconds": "OPENCODE_WAIT_SECONDS",
+            "timeout": "OPENCODE_TIMEOUT",
+            "plan_repair_model": "PLAN_REPAIR_MODEL",
+        }
+        return mapping.get(nested_key, f"OPENCODE_{key}".upper().replace("-", "_"))
+
+    if section_key == "worktree":
+        mapping = {
+            "strategy": "WORKTREE_STRATEGY",
+            "base_branch": "WORKTREE_BASE_BRANCH",
+            "auto_merge": "WORKTREE_AUTO_MERGE",
+        }
+        return mapping.get(nested_key, f"WORKTREE_{key}".upper().replace("-", "_"))
+
+    return key.upper().replace("-", "_")
+
+def emit_export(key: str, value) -> None:
+    if os.environ.get(key):
+        return
+    if key == "OPENCODE_BASE_URL" and os.environ.get("OPENCODE_PORT"):
+        return
+    if value is None:
+        return
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    elif isinstance(value, int):
+        value = str(value)
+    elif not isinstance(value, str):
+        value = str(value)
+    print(f"export {key}={shlex.quote(value)}")
+
+try:
+    with open(config_path, "rb") as f:
+        if tomllib:
+            config = tomllib.load(f)
+        else:
+            import json
+            import tomllib
+            with open(config_path, "r") as rf:
+                content = rf.read()
+            config = tomllib.loads(content)
+
+    for section, values in config.items():
+        if not isinstance(values, dict):
+            continue
+        for key, value in values.items():
+            emit_export(env_key(section, str(key)), value)
+
+except Exception as e:
+    print(f"Warning: Failed to parse config: {e}", file=sys.stderr)
+PYTHON_SCRIPT
+)"
+            return 0
+        else
+            warn "Python not available, skipping config loading"
+            return 1
+        fi
     fi
 
     if [ -f "$legacy_path" ]; then
-        echo "$search_root"
+        info "Loading project config from legacy .env"
+        set -a
+        . "$legacy_path"
+        set +a
         return 0
     fi
 
-    local parent
-    parent=$(dirname "$search_root")
-    if [ "$parent" != "$search_root" ] && [ "$parent" != "/" ]; then
-        auto_detect_project "$parent"
-    fi
-
+    warn "No project config found at $PROJECT_ROOT/.orchestra/config or $PROJECT_ROOT/.env"
     return 1
 }
 
 resolve_project_root() {
-    local detected
-    local project_root="${PROJECT_ROOT:-}"
+    local project_root="${1:-}"
 
     if [ -n "$project_root" ]; then
         echo "$project_root"
         return 0
     fi
 
-    detected=$(auto_detect_project "$PWD")
-    if [ -n "$detected" ]; then
-        echo "$detected"
+    if [ -n "${PROJECT_ROOT:-}" ]; then
+        echo "$PROJECT_ROOT"
         return 0
     fi
+
+    local search_root="$PWD"
+    while [ "$search_root" != "/" ] && [ "$search_root" != "" ]; do
+        if [ -f "$search_root/.orchestra/config" ] || [ -f "$search_root/.env" ]; then
+            echo "$search_root"
+            return 0
+        fi
+        search_root=$(dirname "$search_root")
+    done
 
     return 1
 }
@@ -329,30 +457,11 @@ start_server() {
     log "Docs:   http://localhost:$PORT/docs"
     echo ""
 
-    export ORCHESTRA_ROOT="${ORCHESTRA_ROOT:-$ROOT}"
-    ORCHESTRA_ROOT="${ORCHESTRA_ROOT/#\~/$HOME}"
     export ORCHESTRA_ROOT
-
-    detected=$(resolve_project_root)
-    if [ -z "$detected" ]; then
-        error "Could not auto-detect project. Set PROJECT_ROOT or ensure .orchestra/config exists."
-        echo ""
-        echo "Options:"
-        echo "  1. Run init.sh in your project directory"
-        echo "  2. Set PROJECT_ROOT environment variable"
-        echo "  3. Run from a directory containing .orchestra/config"
-        echo ""
-        fail "Project root not found"
-    fi
-
-    PROJECT_ROOT="$detected"
-    PROJECT_ROOT="${PROJECT_ROOT/#\~/$HOME}"
-    if [[ "$PROJECT_ROOT" != /* ]]; then
-        PROJECT_ROOT="$ORCHESTRA_ROOT/$PROJECT_ROOT"
-    fi
     export PROJECT_ROOT
 
-    info "Detected project at: $PROJECT_ROOT"
+    info "Managing project at: $PROJECT_ROOT"
+    info "Logs directory: $LOG_DIR"
 
     export WORKSPACE_DIR="${WORKSPACE_DIR:-$PROJECT_ROOT/src}"
     WORKSPACE_DIR="${WORKSPACE_DIR/#\~/$HOME}"
@@ -367,10 +476,6 @@ start_server() {
         TESTS_DIR="$PROJECT_ROOT/$TESTS_DIR"
     fi
     export TESTS_DIR
-
-    export TESTS_MANIFEST_PATH="${TESTS_MANIFEST_PATH:-$ARTIFACTS_DIR/tests.yaml}"
-    TESTS_MANIFEST_PATH="${TESTS_MANIFEST_PATH/#\~/$HOME}"
-    export TESTS_MANIFEST_PATH
 
     export DOCS_DIR="${DOCS_DIR:-$PROJECT_ROOT/docs}"
     DOCS_DIR="${DOCS_DIR/#\~/$HOME}"
@@ -393,15 +498,12 @@ start_server() {
     fi
     export DOCS_POLICY_PATH
 
-    if [ -z "${PLAN_PATH:-}" ]; then
-        export PLAN_PATH="$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml"
-    else
-        PLAN_PATH="${PLAN_PATH/#\~/$HOME}"
-        if [[ "$PLAN_PATH" != /* ]]; then
-            PLAN_PATH="$PROJECT_ROOT/$PLAN_PATH"
-        fi
-        export PLAN_PATH
+    export PLAN_PATH="${PLAN_PATH:-$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml}"
+    PLAN_PATH="${PLAN_PATH/#\~/$HOME}"
+    if [[ "$PLAN_PATH" != /* ]]; then
+        PLAN_PATH="$PROJECT_ROOT/$PLAN_PATH"
     fi
+    export PLAN_PATH
 
     export OPENCODE_BASE_URL="${OPENCODE_BASE_URL:-http://127.0.0.1:${OPENCODE_PORT:-$DEFAULT_OPENCODE_PORT}}"
     export MAX_CONCURRENCY="${MAX_CONCURRENCY:-2}"
@@ -430,7 +532,6 @@ start_server() {
     export WORKTREE_ROOT="${WORKTREE_ROOT:-$PROJECT_ROOT/.orchestra/worktrees}"
     export WORKTREE_BASE_BRANCH="${WORKTREE_BASE_BRANCH:-main}"
     export WORKTREE_AUTO_MERGE="${WORKTREE_AUTO_MERGE:-true}"
-    export PYTHONPATH="${PYTHONPATH:-$ROOT/orchestrator}"
 
     log "Worktree strategy: $WORKTREE_STRATEGY"
     if [ "$WORKTREE_STRATEGY" = "per_task" ]; then
@@ -440,15 +541,16 @@ start_server() {
 
     cd "$SCRIPT_DIR"
 
-    local RELOAD_FLAG=""
+    trap 'log "Received shutdown signal"; stop_existing; cleanup_pid; exit 0' SIGINT SIGTERM
+
+    local reload_flag=""
     if [ "${RELOAD:-0}" = "1" ]; then
-        RELOAD_FLAG="--reload"
+        reload_flag="--reload"
         info "Reload mode enabled (auto-reload on code changes)"
     fi
 
-    trap 'log "Received shutdown signal"; stop_existing; cleanup_pid; exit 0' SIGINT SIGTERM
-
-    uvicorn api.app:app --host 0.0.0.0 --port $PORT $RELOAD_FLAG --app-dir "$ROOT/orchestrator" 2>&1 | \
+    export PYTHONPATH="${PYTHONPATH:-${SCRIPT_DIR}}"
+    uvicorn api.app:app --host 0.0.0.0 --port $PORT $reload_flag 2>&1 | \
         tee -a "$LOG_FILE" &
     local SERVER_PID=$!
 
@@ -466,6 +568,7 @@ start_server() {
     echo "  Orchestrator is running!"
     echo "============================================"
     echo ""
+    echo "  Project:     $PROJECT_ROOT"
     echo "  Web UI:      http://localhost:$PORT"
     echo "  API Docs:    http://localhost:$PORT/docs"
     echo "  Logs:        $LOG_FILE"
@@ -480,7 +583,12 @@ show_help() {
     cat <<EOF
 Orchestra Orchestrator Startup Script
 
-Usage: $0 [OPTIONS]
+Usage: $0 [OPTIONS] [PROJECT_PATH]
+
+Arguments:
+    PROJECT_PATH              Path to the Orchestra project to manage.
+                              Must contain .orchestra/config or .env file.
+                              (default: auto-detect from current directory)
 
 Options:
     -h, --help              Show this help message
@@ -490,23 +598,23 @@ Options:
     --dry-run               Validate configuration without starting
 
 Environment Variables:
-    PROJECT_ROOT            Path to the project (required)
+    PROJECT_ROOT            Path to the project (alternative to argument)
     WORKSPACE_DIR           Path for agent workspace (default: \$PROJECT_ROOT/src)
-    TESTS_DIR              Path for tests (default: \$PROJECT_ROOT/test)
-    DOCS_DIR               Path for documentation (default: \$PROJECT_ROOT/docs)
-    ARTIFACTS_DIR          Path for artifacts (default: \$PROJECT_ROOT/.orchestra/artifacts)
-    PLAN_PATH              Path to plan file (default: \$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml)
-    OPENCODE_BASE_URL      OpenCode server URL (default: http://127.0.0.1:4096)
-    MAX_CONCURRENCY        Maximum concurrent tasks (default: 2)
-    MAX_PHASE_ATTEMPTS     Max attempts per phase (default: 3)
-    WORKTREE_STRATEGY      Worktree strategy: per_task, disabled (default: per_task)
-    WORKTREE_BASE_BRANCH   Base branch for worktrees (default: main)
+    TESTS_DIR               Path for tests (default: \$PROJECT_ROOT/test)
+    DOCS_DIR                Path for documentation (default: \$PROJECT_ROOT/docs)
+    ARTIFACTS_DIR           Path for artifacts (default: \$PROJECT_ROOT/.orchestra/artifacts)
+    PLAN_PATH               Path to plan file (default: \$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml)
+    OPENCODE_BASE_URL       OpenCode server URL (default: http://127.0.0.1:4096)
+    MAX_CONCURRENCY         Maximum concurrent tasks (default: 2)
+    MAX_PHASE_ATTEMPTS      Max attempts per phase (default: 3)
+    WORKTREE_STRATEGY       Worktree strategy: per_task, disabled (default: per_task)
+    WORKTREE_BASE_BRANCH    Base branch for worktrees (default: main)
 
 Examples:
-    $0                                    # Start with defaults
-    PROJECT_ROOT=/my/project $0           # Start for specific project
-    $0 --reload                           # Start with auto-reload
-    $0 --dry-run                          # Validate configuration only
+    $0 /path/to/my-project     # Start managing project at /path/to/my-project
+    $0                          # Auto-detect project from current directory
+    PROJECT_ROOT=/path/to/project $0  # Alternative: use environment variable
+    $0 --reload                 # Start with auto-reload for development
 
 EOF
 }
@@ -515,6 +623,7 @@ main() {
     local skip_opencode_check=0
     local skip_git_validation=0
     local dry_run=0
+    local project_path=""
 
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -538,34 +647,55 @@ main() {
                 dry_run=1
                 shift
                 ;;
-            *)
+            -*)
                 error "Unknown option: $1"
                 show_help
                 exit 1
                 ;;
+            *)
+                project_path="$1"
+                shift
+                ;;
         esac
     done
 
+    PROJECT_ROOT=$(resolve_project_root "$project_path")
+    if [ -z "$PROJECT_ROOT" ]; then
+        error "No project path provided and could not auto-detect."
+        echo ""
+        echo "Provide a project path as argument or ensure the current directory"
+        echo "contains .orchestra/config or .env file."
+        echo ""
+        show_help
+        exit 1
+    fi
+
+    PROJECT_ROOT="${PROJECT_ROOT/#\~/$HOME}"
+    if [[ "$PROJECT_ROOT" != /* ]]; then
+        PROJECT_ROOT="$(pwd)/$PROJECT_ROOT"
+    fi
+    export PROJECT_ROOT
+
+    load_project_config || true
+
+    LOG_DIR="${LOG_DIR:-$PROJECT_ROOT/.orchestra/logs}"
+    LOG_DIR="${LOG_DIR/#\~/$HOME}"
+    if [[ "$LOG_DIR" != /* ]]; then
+        LOG_DIR="$PROJECT_ROOT/$LOG_DIR"
+    fi
+    export LOG_DIR
+
+    LOG_FILE="$LOG_DIR/startup.log"
+    PID_FILE="$PROJECT_ROOT/.orchestra/orchestrator.pid"
+
     mkdir -p "$(dirname "$LOG_FILE")"
+    mkdir -p "$(dirname "$PID_FILE")"
 
     log "========================================="
     log "  Orchestra Orchestrator Startup"
     log "========================================="
+    log "Managing project: $PROJECT_ROOT"
     log "Log file: $LOG_FILE"
-
-    if [ -f "$ROOT/.env" ]; then
-        info "Loading environment from $ROOT/.env"
-        # shellcheck disable=SC1090
-        . "$ROOT/.env"
-        # Export all variables for child processes
-        export PROJECT_ROOT WORKSPACE_DIR TESTS_DIR DOCS_DIR ARTIFACTS_DIR
-        export DOCS_POLICY_PATH PLAN_PATH TESTS_MANIFEST_PATH LOG_DIR STATE_DB
-        export OPENCODE_HOST OPENCODE_PORT OPENCODE_BASE_URL
-        export OPENCODE_MODEL_PROVIDER OPENCODE_MODEL_ID OPENCODE_MODEL_POOL
-        export OPENCODE_WAIT_SECONDS OPENCODE_TIMEOUT OPENCODE_DIRECTORY
-        export MAX_CONCURRENCY MAX_PHASE_ATTEMPTS WORKTREE_STRATEGY
-        export WORKTREE_ROOT WORKTREE_BASE_BRANCH WORKTREE_AUTO_MERGE
-    fi
 
     if check_port $PORT; then
         warn "Port $PORT is already in use"
@@ -574,7 +704,17 @@ main() {
 
     setup_virtualenv
 
-    export OPENCODE_BASE_URL="${OPENCODE_BASE_URL:-http://127.0.0.1:${OPENCODE_PORT:-$DEFAULT_OPENCODE_PORT}}"
+    export ARTIFACTS_DIR="${ARTIFACTS_DIR:-$PROJECT_ROOT/.orchestra/artifacts}"
+    export TESTS_DIR="${TESTS_DIR:-$PROJECT_ROOT/test}"
+    export DOCS_DIR="${DOCS_DIR:-$PROJECT_ROOT/docs}"
+    export WORKSPACE_DIR="${WORKSPACE_DIR:-$PROJECT_ROOT/src}"
+    export PLAN_PATH="${PLAN_PATH:-$ARTIFACTS_DIR/PLAN_STRATEGIST.yaml}"
+    export TESTS_MANIFEST_PATH="${TESTS_MANIFEST_PATH:-$ARTIFACTS_DIR/tests.yaml}"
+    export DOCS_POLICY_PATH="${DOCS_POLICY_PATH:-$ARTIFACTS_DIR/DOCS_POLICY_ARCHITECT.yaml}"
+    export STATE_DB="${STATE_DB:-$PROJECT_ROOT/.orchestra/state.db}"
+    export WORKTREE_ROOT="${WORKTREE_ROOT:-$PROJECT_ROOT/.orchestra/worktrees}"
+    export OPENCODE_DIRECTORY="${OPENCODE_DIRECTORY:-$WORKSPACE_DIR}"
+
     setup_directories
 
     if [ $skip_opencode_check -eq 0 ]; then
@@ -584,20 +724,6 @@ main() {
     fi
 
     if [ $skip_git_validation -eq 0 ]; then
-        detected=$(resolve_project_root)
-        if [ -z "$detected" ]; then
-            if [ $dry_run -eq 1 ]; then
-                success "Dry run complete - all validations passed"
-                exit 0
-            fi
-            fail "PROJECT_ROOT must be set and contain .orchestra/config"
-        fi
-        PROJECT_ROOT="$detected"
-        PROJECT_ROOT="${PROJECT_ROOT/#\~/$HOME}"
-        if [[ "$PROJECT_ROOT" != /* ]]; then
-            PROJECT_ROOT="$ROOT/$PROJECT_ROOT"
-        fi
-        export PROJECT_ROOT
         validate_git
     else
         info "Skipping git validation (--skip-git-validation)"
