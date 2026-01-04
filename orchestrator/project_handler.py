@@ -146,7 +146,7 @@ class ProjectHandler:
         from datetime import datetime
         import uuid
 
-        project_path = Path(path).resolve()
+        project_path = Path(path).expanduser().resolve()
         if not self.is_orchestra_project(str(project_path)):
             raise ValueError(f"Path is not an Orchestra project: {path}")
 

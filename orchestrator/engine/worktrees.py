@@ -335,6 +335,87 @@ class WorktreeManager:
         self._log("info", "worktree.merge.preflight.succeeded", task_id, base_branch=base_branch)
         return MergeCheckResult(ok=True)
 
+    def prepare_integration(self, task_id: str, worktree_root: Path | None) -> MergeCheckResult:
+        if not self.config.enabled or not worktree_root:
+            return MergeCheckResult(ok=True)
+        repo_root = _git_repo_root(self.project_root)
+        if not repo_root:
+            return MergeCheckResult(ok=True)
+            
+        branch = _task_branch(task_id)
+        base_branch = _resolve_base_branch(repo_root, self.config.base_branch)
+
+        if not _git_checkout(worktree_root, branch):
+            reason = "failed to checkout task branch"
+            self._log("error", "worktree.integrate.prepare.failed", task_id, reason=reason)
+            return MergeCheckResult(ok=False, reason=reason)
+
+        # Merge base into task. Allow conflicts to stay in the worktree.
+        ok, stdout, stderr, exit_code = _git_merge_no_commit(worktree_root, base_branch)
+        conflicts = _git_unmerged_files(worktree_root)
+        
+        if not ok and not conflicts:
+             # Failed for reason other than conflicts (e.g. internal git error)
+            self._log_command_result(
+                task_id,
+                command=_format_command([
+                    "git",
+                    "-C",
+                    str(worktree_root),
+                    "merge",
+                    "--no-ff",
+                    "--no-commit",
+                    base_branch,
+                ]),
+                cwd=worktree_root,
+                exit_code=exit_code,
+                stdout=stdout,
+                stderr=stderr,
+                context_event="worktree.integrate.prepare.failed",
+                context_reason="git merge failed (no conflicts)",
+            )
+            return MergeCheckResult(ok=False, reason="git merge failed")
+
+        self._log(
+            "info", 
+            "worktree.integrate.prepared", 
+            task_id, 
+            base_branch=base_branch, 
+            conflicts_count=len(conflicts) if conflicts else 0
+        )
+        return MergeCheckResult(ok=True, conflicts=conflicts)
+
+    def finalize_integration(self, task_id: str, worktree_root: Path | None) -> bool:
+        if not self.config.enabled or not worktree_root:
+            return True
+        
+        conflicts = _git_unmerged_files(worktree_root)
+        if conflicts:
+            self._log(
+                "error", 
+                "worktree.integrate.finalize.failed", 
+                task_id, 
+                reason="unresolved conflicts remain", 
+                conflicts=conflicts
+            )
+            return False
+            
+        # Check if we are in a merge state
+        if not (worktree_root / ".git" / "MERGE_HEAD").exists():
+            # Maybe the agent aborted the merge? Or it was already clean?
+            # If clean and no merge head, maybe we just need to commit normal changes?
+            # But prepare_integration started a merge.
+            pass
+
+        if not _git_commit_merge(worktree_root):
+             # Try normal commit if merge commit fails (e.g. if not in merge state)
+            if not _git_commit_all(worktree_root, _phase_commit_message(task_id, "integrate")):
+                self._log("error", "worktree.integrate.finalize.failed", task_id, reason="commit failed")
+                return False
+
+        self._log("info", "worktree.integrate.finalized", task_id)
+        return True
+
     def _ensure_worktree(self, repo_root: Path, task_id: str) -> Path | None:
         worktree_root = self.config.root
         worktree_path = worktree_root / task_id
@@ -373,20 +454,7 @@ class WorktreeManager:
                 branch=branch,
                 base_branch=base_branch,
             )
-            self._ensure_worktree_dirs(worktree_path)
             return worktree_path
-
-    def _ensure_worktree_dirs(self, worktree_path: Path) -> None:
-        """Ensure workspace, tests, and docs directories exist in worktree."""
-        dirs = ["src", "test", "docs"]
-        for d in dirs:
-            dir_path = worktree_path / d
-            if not dir_path.exists():
-                try:
-                    dir_path.mkdir(parents=True, exist_ok=True)
-                    self._log("debug", "worktree.dir.created", None, path=str(dir_path))
-                except Exception as exc:
-                    self._log("warn", "worktree.dir.failed", None, path=str(dir_path), error=str(exc))
 
     def _log_command_result(
         self,

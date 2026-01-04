@@ -30,13 +30,14 @@ export const DEFAULT_FEED_FILTERS: Record<FeedFilterId, boolean> = FEED_FILTERS.
 );
 
 export const FOLLOW_EVENT_LIMIT = 10;
-export const PHASE_ORDER = ["implement", "review", "patch", "qa", "docs"] as const;
+export const PHASE_ORDER = ["implement", "review", "patch", "qa", "docs", "mediate"] as const;
 export const PHASE_AGENT_LABELS: Record<string, string> = {
   implement: "Artisan",
   review: "Inquisitor",
   patch: "Surgeon",
   qa: "Saboteur",
-  docs: "Scribe"
+  docs: "Scribe",
+  mediate: "Mediator"
 };
 
 export const EVENT_TYPE_LABELS: Record<string, string> = {

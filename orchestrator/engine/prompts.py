@@ -32,6 +32,7 @@ def build_prompt(
         Phase.PATCH: "PATCH_SURGEON.yaml",
         Phase.QA: "QA_SABATEUR.yaml",
         Phase.DOCS: "DOCS_SCRIBE.yaml",
+        Phase.INTEGRATE: "INTEGRATION_MEDIATOR.yaml",
     }[phase]
     artifact_file_display = str((artifacts_dir / task_id / artifact_file).resolve())
 
@@ -45,7 +46,6 @@ def build_prompt(
         f"Project root: {str(project_root.resolve())}",
         f"Workspace directory: {workspace_dir_display}",
         f"Tests directory: {tests_dir_display}",
-        "Use only the Tests directory above. Do NOT create separate test/ or tests/ folders.",
         f"Docs directory: {docs_dir_display}",
         "",
         f"Task ID: {task_id}",
@@ -69,6 +69,7 @@ def build_prompt(
         Phase.PATCH: "Apply fixes from the review and write PATCH_SURGEON.yaml.",
         Phase.QA: "Test the changes and write QA_SABATEUR.yaml.",
         Phase.DOCS: "Update project documentation and write DOCS_SCRIBE.yaml with a brief summary.",
+        Phase.INTEGRATE: "Resolve merge conflicts and write INTEGRATION_INTEGRATOR.yaml.",
     }
 
     sections = list(header)
@@ -85,6 +86,7 @@ def phase_agent(phase: Phase) -> str:
         Phase.PATCH: "SURGEON",
         Phase.QA: "SABATEUR",
         Phase.DOCS: "SCRIBE",
+        Phase.INTEGRATE: "MEDIATOR",
     }[phase]
 
 

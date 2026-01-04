@@ -9,7 +9,8 @@ export const detectIncidents = (
   opencodeEvents: OpencodeEvent[]
 ): Incident[] => {
   const incidents: Incident[] = [];
-  const incidentId = () => `incident-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const incidentId = (source: string, id: string | number, type: string) =>
+    `incident-${source}-${id}-${type}`;
 
   for (const log of logs) {
     const level = (log.level || "").toLowerCase();
@@ -22,7 +23,7 @@ export const detectIncidents = (
 
         if (event.includes("repair")) {
           incidents.push({
-            id: incidentId(),
+            id: incidentId("system", log.id, "repair"),
             ts: log.ts,
             type: "repair",
             severity: "high",
@@ -35,7 +36,7 @@ export const detectIncidents = (
           });
         } else {
           incidents.push({
-            id: incidentId(),
+            id: incidentId("system", log.id, "error"),
             ts: log.ts,
             type: "error",
             severity: level === "error" ? "high" : "medium",
@@ -52,7 +53,7 @@ export const detectIncidents = (
 
     if (level === "warn" && log.message.toLowerCase().includes("timeout")) {
       incidents.push({
-        id: incidentId(),
+        id: incidentId("system", log.id, "timeout"),
         ts: log.ts,
         type: "timeout",
         severity: "high",
@@ -78,7 +79,7 @@ export const detectIncidents = (
       const taskId = log.task_id || (parsed.agent ? readTaskId(parsed) : null);
 
       incidents.push({
-        id: incidentId(),
+        id: incidentId("agent", log.id, timedOut ? "timeout" : "error"),
         ts: log.ts,
         type: timedOut ? "timeout" : "error",
         severity: "high",
@@ -102,7 +103,7 @@ export const detectIncidents = (
 
     if (error || type.includes("error")) {
       incidents.push({
-        id: incidentId(),
+        id: incidentId("opencode", event.id, "error"),
         ts: event.ts,
         type: "error",
         severity: "medium",

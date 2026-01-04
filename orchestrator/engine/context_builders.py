@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import yaml
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,75 @@ def docs_policy_context(policy_path: Path) -> str | None:
     return f"Documentation policy ({policy_path}):\n{content}"
 
 
+def architecture_context(project_root: Path, artifacts_dir: Path | None = None) -> str | None:
+    # 1. Try ARCHITECTURE.md in project root
+    path = project_root / "ARCHITECTURE.md"
+    if path.exists():
+        try:
+            content = path.read_text(encoding="utf-8").strip()
+            if content:
+                return f"Architecture overview ({path}):\n{content}"
+        except Exception:
+            return f"Architecture overview:\n- (failed to read {path})"
+
+    # 2. Try DESIGN_ARCHITECT.yaml in artifacts dir
+    if artifacts_dir:
+        # Search for any task directory containing DESIGN_ARCHITECT.yaml, or a global one?
+        # The prompt_builder passes 'artifacts_dir' which is the base artifacts dir.
+        # DESIGN_ARCHITECT.yaml is typically in a task folder, BUT in this flow,
+        # it seems to be treated as a project-level artifact in some contexts.
+        # However, checking 'artifacts_dir' listing is safer.
+        # Actually, standard practice in this codebase seems to be artifacts_dir / "DESIGN_ARCHITECT.yaml" 
+        # or inside a task folder.
+        # Let's assume it might be in a task folder. Finding the latest valid one is complex.
+        # But wait, 'architect.md' says: "Output: DESIGN_ARCHITECT.yaml (write to $PROJECT_ROOT/.orchestra/artifacts)"
+        # So it is at the root of artifacts_dir or in a specific task dir. 
+        # Given the instruction "$PROJECT_ROOT/.orchestra/artifacts", let's check there.
+        
+        design_path = artifacts_dir / "DESIGN_ARCHITECT.yaml"
+        if design_path.exists():
+            try:
+                content = design_path.read_text(encoding="utf-8")
+                data = yaml.safe_load(content)
+                if isinstance(data, dict):
+                    arch = data.get("architecture")
+                    if arch:
+                        # Extract relevant parts
+                        overview = arch.get("overview")
+                        structure = arch.get("repository_structure")
+                        components = arch.get("components")
+                        
+                        parts = []
+                        if overview:
+                            parts.append(f"Overview: {overview}")
+                        if structure:
+                            parts.append("Repository Structure:")
+                            if isinstance(structure, list):
+                                for item in structure:
+                                    if isinstance(item, dict):
+                                        p = item.get("path", "")
+                                        d = item.get("description", "")
+                                        parts.append(f"- {p}: {d}")
+                                    else:
+                                        parts.append(f"- {item}")
+                            else:
+                                parts.append(str(structure))
+                        if components:
+                            parts.append("Components:")
+                            for c in components:
+                                if isinstance(c, dict):
+                                    name = c.get("name", "unknown")
+                                    resp = c.get("responsibility", "")
+                                    parts.append(f"- {name}: {resp}")
+                        
+                        if parts:
+                            return f"Architecture overview (from {design_path}):\n" + "\n".join(parts)
+            except Exception:
+                pass
+    
+    return None
+
+
 def review_context(workspace_dir: Path) -> str:
     repo_root = _git_repo_root(workspace_dir)
     if not repo_root:
@@ -129,6 +199,7 @@ def _tests_for_phase(phase: Phase, required: list[str]) -> list[str]:
         Phase.PATCH: set(),
         Phase.QA: {"integration", "e2e"},
         Phase.DOCS: set(),
+        Phase.INTEGRATE: set(),
     }
     allowed = mapping.get(phase, set())
     return [t for t in required if t in allowed]

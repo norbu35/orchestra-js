@@ -52,6 +52,7 @@ class Store:
                     payload TEXT NOT NULL,
                     depends_on TEXT NOT NULL,
                     blocked_reason TEXT,
+                    blocked_phase TEXT,
                     retry_at DATETIME
                 );
                 """
@@ -131,6 +132,8 @@ class Store:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()}
         if "blocked_reason" not in columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN blocked_reason TEXT")
+        if "blocked_phase" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN blocked_phase TEXT")
         if "retry_at" not in columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN retry_at DATETIME")
 
@@ -165,16 +168,17 @@ class Store:
         with self._conn() as conn:
             conn.execute(
                 """
-                INSERT INTO tasks (id, status, payload, depends_on, blocked_reason, retry_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO tasks (id, status, payload, depends_on, blocked_reason, blocked_phase, retry_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     status=excluded.status,
                     payload=excluded.payload,
                     depends_on=excluded.depends_on,
                     blocked_reason=excluded.blocked_reason,
+                    blocked_phase=excluded.blocked_phase,
                     retry_at=excluded.retry_at;
                 """
-            , (task_id, status, json.dumps(payload), json.dumps(depends_on), None, None))
+            , (task_id, status, json.dumps(payload), json.dumps(depends_on), None, None, None))
         
         if self.event_bus:
             # Fetch the updated task to broadcast
@@ -218,7 +222,7 @@ class Store:
     def list_tasks(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
             task_rows = conn.execute(
-                "SELECT id, status, payload, depends_on, blocked_reason, retry_at FROM tasks"
+                "SELECT id, status, payload, depends_on, blocked_reason, blocked_phase, retry_at FROM tasks"
             ).fetchall()
             run_rows = conn.execute(
                 """
@@ -254,7 +258,8 @@ class Store:
                     "payload": json.loads(row[2]),
                     "depends_on": json.loads(row[3]),
                     "blocked_reason": row[4],
-                    "retry_at": row[5],
+                    "blocked_phase": row[5],
+                    "retry_at": row[6],
                     "current_phase": active.get("phase") if active else None,
                     "current_phase_status": active.get("status") if active else None,
                 }
@@ -264,7 +269,7 @@ class Store:
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT id, status, payload, depends_on, blocked_reason, retry_at FROM tasks WHERE id = ?",
+                "SELECT id, status, payload, depends_on, blocked_reason, blocked_phase, retry_at FROM tasks WHERE id = ?",
                 (task_id,),
             ).fetchone()
         if not row:
@@ -275,7 +280,8 @@ class Store:
             "payload": json.loads(row[2]),
             "depends_on": json.loads(row[3]),
             "blocked_reason": row[4],
-            "retry_at": row[5],
+            "blocked_phase": row[5],
+            "retry_at": row[6],
         }
 
     def update_status(
@@ -283,23 +289,35 @@ class Store:
         task_id: str,
         status: str,
         blocked_reason: str | None | object = UNSET,
+        blocked_phase: str | None | object = UNSET,
         retry_at: str | None | object = UNSET,
     ) -> None:
         set_reason = blocked_reason is not UNSET
+        set_phase = blocked_phase is not UNSET
         set_retry = retry_at is not UNSET
-        if not set_reason and not set_retry:
+        if not set_reason and not set_retry and not set_phase:
             with self._conn() as conn:
                 conn.execute(
                     "UPDATE tasks SET status = ? WHERE id = ?",
                     (status, task_id),
                 )
         else:
-            blocked_value = None if blocked_reason is None else blocked_reason
-            retry_value = None if retry_at is None else retry_at
+            updates = ["status = ?"]
+            params: list[object] = [status]
+            if set_reason:
+                updates.append("blocked_reason = ?")
+                params.append(None if blocked_reason is None else blocked_reason)
+            if set_phase:
+                updates.append("blocked_phase = ?")
+                params.append(None if blocked_phase is None else blocked_phase)
+            if set_retry:
+                updates.append("retry_at = ?")
+                params.append(None if retry_at is None else retry_at)
+            params.append(task_id)
             with self._conn() as conn:
                 conn.execute(
-                    "UPDATE tasks SET status = ?, blocked_reason = ?, retry_at = ? WHERE id = ?",
-                    (status, blocked_value, retry_value, task_id),
+                    f"UPDATE tasks SET {', '.join(updates)} WHERE id = ?",
+                    params,
                 )
         
         if self.event_bus:
@@ -516,7 +534,7 @@ class Store:
                 task["current_phase_status"] = active.get("status") if active else None
                 self.event_bus.publish("task_updated", task)
 
-    def add_log(self, level: str, message: str, task_id: str | None = None) -> None:
+    def add_log(self, level: str, message: str, task_id: str | None = None) -> int:
         ts = datetime.now().astimezone().isoformat(timespec="seconds")
         with self._conn() as conn:
             cur = conn.execute(
@@ -538,13 +556,14 @@ class Store:
                 "level": level,
                 "message": message
             })
+        return int(log_id)
 
-    def add_log_event(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> None:
+    def add_log_event(self, level: str, event: str, task_id: str | None = None, **fields: Any) -> int:
         payload: dict[str, Any] = {"event": event, **fields}
         if task_id and "task_id" not in payload:
             payload["task_id"] = task_id
         message = json.dumps(payload, ensure_ascii=True, sort_keys=True)
-        self.add_log(level, message, task_id)
+        return self.add_log(level, message, task_id)
 
     def list_logs(self, limit: int = 200) -> list[dict[str, Any]]:
         with self._conn() as conn:

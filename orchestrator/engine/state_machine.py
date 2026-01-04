@@ -15,6 +15,7 @@ class Phase(str, Enum):
     PATCH = "patch"
     QA = "qa"
     DOCS = "docs"
+    INTEGRATE = "integrate"
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,10 @@ class PhaseArtifacts:
     patch: ArtifactResult | None
     qa: ArtifactResult | None
     docs: ArtifactResult | None
+    integrate: ArtifactResult | None
+
+
+INTEGRATION_REQUEST_FILE = "INTEGRATION_REQUEST.yaml"
 
 
 class StateMachine:
@@ -82,6 +87,15 @@ class StateMachine:
                 status_path=["artifact", "status"],
                 required_fields=[["artifact", "summary"]],
             ),
+            Phase.INTEGRATE: ArtifactSpec(
+                phase=Phase.INTEGRATE.value,
+                filename="INTEGRATION_MEDIATOR.yaml",
+                expected_id="INTEGRATION_MEDIATOR",
+                allowed_statuses={"resolved", "skipped", "blocked"},
+                ok_statuses={"resolved", "skipped"},
+                status_path=["artifact", "status"],
+                required_fields=[["summary", "outcome"]],
+            ),
         }
 
     def paths_for_task(self, task_id: str) -> dict[Phase, Path]:
@@ -101,10 +115,18 @@ class StateMachine:
             patch=results.get(Phase.PATCH),
             qa=results.get(Phase.QA),
             docs=results.get(Phase.DOCS),
+            integrate=results.get(Phase.INTEGRATE),
         )
 
     def decide_next(self, task_id: str) -> PhaseDecision:
         artifacts = self.load_artifacts(task_id)
+
+        integration_needed = _integration_needs_run(self.artifacts_dir, task_id, artifacts.integrate)
+        if integration_needed:
+            return PhaseDecision(phase=Phase.INTEGRATE, blocked=False)
+        if artifacts.integrate and artifacts.integrate.valid and artifacts.integrate.status == "blocked":
+            return PhaseDecision(phase=None, blocked=True, reason="integrate blocked")
+
         implement = artifacts.implement
         if not implement or not implement.valid:
             return PhaseDecision(phase=Phase.IMPLEMENT, blocked=False)
@@ -216,6 +238,34 @@ def _artifact_timestamp(result: ArtifactResult | None) -> float | None:
     if abs(parsed_ts - file_ts) > 300:
         return file_ts
     return parsed_ts
+
+
+def _integration_request_path(artifacts_dir: Path, task_id: str) -> Path:
+    return artifacts_dir / task_id / INTEGRATION_REQUEST_FILE
+
+
+def _integration_request_timestamp(artifacts_dir: Path, task_id: str) -> float | None:
+    path = _integration_request_path(artifacts_dir, task_id)
+    if not path.exists():
+        return None
+    try:
+        return path.stat().st_mtime
+    except Exception:
+        return None
+
+
+def _integration_needs_run(
+    artifacts_dir: Path,
+    task_id: str,
+    integrate: ArtifactResult | None,
+) -> bool:
+    request_ts = _integration_request_timestamp(artifacts_dir, task_id)
+    if request_ts is None:
+        return False
+    integrator_ts = _artifact_timestamp(integrate)
+    if integrator_ts is None:
+        return True
+    return request_ts > integrator_ts
 
 
 def _parse_iso(value: str) -> datetime | None:

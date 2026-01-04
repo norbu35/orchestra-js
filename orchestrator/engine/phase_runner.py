@@ -98,7 +98,7 @@ class PhaseRunner:
         attempt = self._next_attempt(task_id, phase.value)
         if attempt > self.max_phase_attempts:
             reason = f"{phase.value} exceeded max attempts"
-            self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+            self.store.update_status(task_id, "blocked", blocked_reason=reason, blocked_phase=phase.value, retry_at=None)
             self.store.add_log("error", reason, task_id)
             self.store.add_log_event(
                 "error",
@@ -127,7 +127,7 @@ class PhaseRunner:
             artifact_path_str,
         )
         correlation_id = generate_correlation_id(task_id, phase.value, attempt)
-        self.store.update_status(task_id, "in_progress", blocked_reason=None, retry_at=None)
+        self.store.update_status(task_id, "in_progress", blocked_reason=None, blocked_phase=None, retry_at=None)
         payload = task.get("payload", task)
         self.store.add_log_event(
             "info",
@@ -211,7 +211,7 @@ class PhaseRunner:
                 if self._abort_if_stopped(task_id, run_id, artifact_path_str):
                     return
                 self.store.update_task_run_status(run_id, "blocked", artifact_path_str, message)
-                self.store.update_status(task_id, "blocked", blocked_reason=message, retry_at=None)
+                self.store.update_status(task_id, "blocked", blocked_reason=message, blocked_phase=phase.value, retry_at=None)
                 self.store.add_log_event(
                     "error",
                     "phase.failed",
@@ -343,7 +343,7 @@ class PhaseRunner:
             )
             self.store.update_task_run_status(run_id, "blocked", artifact_path_str, str(exc))
             reason = f"{phase.value} failed"
-            self.store.update_status(task_id, "blocked", blocked_reason=str(exc), retry_at=None)
+            self.store.update_status(task_id, "blocked", blocked_reason=str(exc), blocked_phase=phase.value, retry_at=None)
             self.store.add_log("error", reason, task_id)
 
     def _next_attempt(self, task_id: str, phase: str) -> int:
@@ -436,7 +436,7 @@ class PhaseRunner:
         status = getattr(phase_artifact, "status", None)
         status_label = f" ({status})" if status else ""
         self.store.update_task_run_status(run_id, "done", artifact_path_str)
-        self.store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
+        self.store.update_status(task_id, "pending", blocked_reason=None, blocked_phase=None, retry_at=None)
         self.store.add_log_event(
             "info",
             "phase.completed",
@@ -454,6 +454,7 @@ def phase_agent_name(phase: Phase) -> str:
         Phase.PATCH: "surgeon",
         Phase.QA: "sabateur",
         Phase.DOCS: "scribe",
+        Phase.INTEGRATE: "mediator",
     }[phase]
 
 
@@ -464,6 +465,7 @@ def _phase_artifact(artifacts: Any, phase: Phase):
         Phase.PATCH: artifacts.patch,
         Phase.QA: artifacts.qa,
         Phase.DOCS: artifacts.docs,
+        Phase.INTEGRATE: artifacts.integrate,
     }[phase]
 
 

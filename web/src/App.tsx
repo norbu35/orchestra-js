@@ -34,6 +34,10 @@ export default function App() {
     agentLogs,
     status,
     setStatus,
+    apiError,
+    systemStatus,
+    systemIssues,
+    systemLogRef,
     connected: pollConnected,
     lastUpdateAt: lastPollAt,
     reload
@@ -49,6 +53,7 @@ export default function App() {
 
   const [agentLogFilter, setAgentLogFilter] = useState("");
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [suppressedIncidentIds, setSuppressedIncidentIds] = useState<Set<string>>(() => new Set());
   const [alertRules, setAlertRules] = useState<AlertRule[]>(DEFAULT_ALERT_RULES);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<GlobalSearchResult[]>([]);
@@ -76,12 +81,20 @@ export default function App() {
       payload = null;
     }
     if (!res.ok) {
-      const detail =
-        (payload as { detail?: string } | null)?.detail ||
+      const detailPayload = (payload as { detail?: unknown } | null)?.detail;
+      let detail: string | null = null;
+      if (typeof detailPayload === "string") {
+        detail = detailPayload;
+      } else if (detailPayload && typeof detailPayload === "object") {
+        const detailObj = detailPayload as { message?: string; error?: string; code?: string };
+        detail = detailObj.message || detailObj.error || detailObj.code || null;
+      }
+      const message =
+        detail ||
         (payload as { error?: string } | null)?.error ||
         res.statusText ||
         "Request failed";
-      throw new Error(detail);
+      throw new Error(message);
     }
     return payload;
   };
@@ -277,6 +290,15 @@ export default function App() {
     return base;
   }, [stats, status]);
 
+  const systemIssueMessage = useMemo(() => {
+    if (!Array.isArray(systemIssues) || systemIssues.length === 0) return null;
+    const first = systemIssues[0];
+    if (first && typeof first === "object" && "message" in first) {
+      return (first as { message?: string }).message || null;
+    }
+    return null;
+  }, [systemIssues]);
+
   const tokenTotals = useMemo(() => {
     let input = 0;
     let output = 0;
@@ -299,7 +321,15 @@ export default function App() {
 
   useEffect(() => {
     const detected = detectIncidents(logs, agentLogs, opencodeEvents);
-    setIncidents(detected);
+    setIncidents(prev => {
+      const acked = new Map(prev.map(i => [i.id, i.acknowledged]));
+      return detected
+        .filter(i => !suppressedIncidentIds.has(i.id))
+        .map(i => ({
+          ...i,
+          acknowledged: acked.get(i.id) ?? false
+        }));
+    });
 
     const alerts = checkAlertRules(alertRules, logs, agentLogs, tasks);
     alerts.forEach(alertMessage => {
@@ -311,7 +341,7 @@ export default function App() {
         });
       }
     });
-  }, [logs, agentLogs, opencodeEvents, tasks, alertRules, showNotifications, notificationPermission]);
+  }, [logs, agentLogs, opencodeEvents, tasks, alertRules, showNotifications, notificationPermission, suppressedIncidentIds]);
 
   useEffect(() => {
     if (globalSearchQuery.trim()) {
@@ -346,6 +376,11 @@ export default function App() {
 
   const handleClearAllIncidents = () => {
     if (window.confirm("Clear all incidents? This cannot be undone.")) {
+      setSuppressedIncidentIds(prev => {
+        const next = new Set(prev);
+        incidents.forEach(incident => next.add(incident.id));
+        return next;
+      });
       setIncidents([]);
     }
   };
@@ -423,6 +458,28 @@ export default function App() {
       {planRepairNotice && (
         <div className={`notice ${planRepairNotice.variant ?? ""}`}>
           {planRepairNotice.message}
+        </div>
+      )}
+
+      {apiError && (
+        <div className="notice warning">
+          Orchestrator API error: {apiError}
+        </div>
+      )}
+
+      {systemStatus !== "ok" && systemIssueMessage && (
+        <div className={`notice ${systemStatus === "blocked" ? "warning" : ""}`} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <strong>System {systemStatus}:</strong> {systemIssueMessage}
+            {Array.isArray(systemIssues) && systemIssues.length > 1 && (
+              <span> (+{systemIssues.length - 1} more)</span>
+            )}
+          </div>
+          {systemLogRef && (
+            <button className="chip" onClick={() => jumpToLog(systemLogRef)} type="button">
+              View log
+            </button>
+          )}
         </div>
       )}
 

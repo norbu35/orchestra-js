@@ -6,29 +6,53 @@ export const useOrchestratorStream = () => {
   const [logs, setLogs] = useState<Log[]>([]);
   const [agentLogs, setAgentLogs] = useState<Log[]>([]);
   const [status, setStatus] = useState("idle");
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [systemStatus, setSystemStatus] = useState<string>("ok");
+  const [systemIssues, setSystemIssues] = useState<Array<Record<string, unknown>>>([]);
+  const [systemLogRef, setSystemLogRef] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [lastUpdateAt, setLastUpdateAt] = useState<number | null>(null);
 
+  const fetchJson = useCallback(async (url: string) => {
+    const res = await fetch(url);
+    let payload: any = null;
+    try {
+      payload = await res.json();
+    } catch {
+      payload = null;
+    }
+    if (!res.ok) {
+      const detail = typeof payload?.detail === "string"
+        ? payload.detail
+        : payload?.detail?.message || payload?.detail?.error || payload?.error;
+      const message = detail || res.statusText || `HTTP ${res.status}`;
+      throw new Error(`${url}: ${message}`);
+    }
+    return payload;
+  }, []);
+
   const loadInitialState = useCallback(async () => {
     try {
-      const [tasksRes, logsRes, agentLogsRes, statusRes] = await Promise.all([
-        fetch("/api/tasks"),
-        fetch("/api/logs"),
-        fetch("/api/agent-logs?limit=200"),
-        fetch("/api/status")
+      const [tasksData, logsData, agentLogsData, statusData] = await Promise.all([
+        fetchJson("/api/tasks"),
+        fetchJson("/api/logs"),
+        fetchJson("/api/agent-logs?limit=200"),
+        fetchJson("/api/status")
       ]);
 
-      if (tasksRes.ok) setTasks((await tasksRes.json()) as Task[]);
-      if (logsRes.ok) setLogs((await logsRes.json()) as Log[]);
-      if (agentLogsRes.ok) setAgentLogs((await agentLogsRes.json()) as Log[]);
-      if (statusRes.ok) {
-         const s = await statusRes.json();
-         if (s.status) setStatus(s.status);
-      }
+      setTasks(tasksData as Task[]);
+      setLogs(logsData as Log[]);
+      setAgentLogs(agentLogsData as Log[]);
+      if (statusData?.status) setStatus(statusData.status);
+      if (statusData?.system_status) setSystemStatus(statusData.system_status);
+      if (Array.isArray(statusData?.system_issues)) setSystemIssues(statusData.system_issues);
+      if (statusData?.system_log_ref) setSystemLogRef(statusData.system_log_ref);
+      setApiError(null);
     } catch (e) {
       console.error("Failed to load initial state", e);
+      setApiError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [fetchJson]);
 
   useEffect(() => {
     loadInitialState();
@@ -128,15 +152,18 @@ export const useOrchestratorStream = () => {
   useEffect(() => {
     const id = setInterval(async () => {
         try {
-            const res = await fetch("/api/status");
-            if (res.ok) {
-                const s = await res.json();
-                if (s.status) setStatus(s.status);
-            }
-        } catch {}
+            const s = await fetchJson("/api/status");
+            if (s.status) setStatus(s.status);
+            if (s.system_status) setSystemStatus(s.system_status);
+            if (Array.isArray(s.system_issues)) setSystemIssues(s.system_issues);
+            if (s.system_log_ref) setSystemLogRef(s.system_log_ref);
+            setApiError(null);
+        } catch (e) {
+            setApiError(e instanceof Error ? e.message : String(e));
+        }
     }, 5000);
     return () => clearInterval(id);
-  }, []);
+  }, [fetchJson]);
 
   return {
     tasks,
@@ -144,6 +171,10 @@ export const useOrchestratorStream = () => {
     agentLogs,
     status,
     setStatus,
+    apiError,
+    systemStatus,
+    systemIssues,
+    systemLogRef,
     connected,
     lastUpdateAt,
     reload: loadInitialState

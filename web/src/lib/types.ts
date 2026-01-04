@@ -9,6 +9,7 @@ export type Task = {
   current_phase?: string | null;
   current_phase_status?: string | null;
   blocked_reason?: string | null;
+  blocked_phase?: string | null;
   retry_at?: string | null;
   updated_at?: string;
   ts?: string;

@@ -85,6 +85,7 @@ class Scheduler:
         plan_repair_model: str = "",
         worktree_manager: WorktreeManager | None = None,
         model_pool: list[ModelSpec] | None = None,
+        mediator_model: ModelSpec | None = None,
     ) -> None:
         self.store = store
         self.plan_path = plan_path
@@ -109,8 +110,9 @@ class Scheduler:
         self._stop = False
         self.model_pool = model_pool or []
         self._model_rr_index = 0
-        self._commit_phases = {Phase.IMPLEMENT, Phase.PATCH, Phase.QA, Phase.DOCS}
-        self._preflight_phases = {Phase.REVIEW, Phase.PATCH, Phase.QA, Phase.DOCS}
+        self._commit_phases = {Phase.IMPLEMENT, Phase.PATCH, Phase.QA, Phase.DOCS, Phase.INTEGRATE}
+        self._preflight_phases = {Phase.IMPLEMENT, Phase.REVIEW, Phase.PATCH, Phase.QA, Phase.DOCS}
+        self.mediator_model = mediator_model or ModelSpec("openai", "gpt-5.2-pro")
         logger.info(
             f"Scheduler initialized: concurrency={max_concurrency}, "
             f"max_attempts={max_phase_attempts}, worktree={worktree_manager is not None}"
@@ -261,15 +263,6 @@ class Scheduler:
                 duration_ms=int((time.perf_counter() - start) * 1000),
             )
         except Exception as exc:
-            self.store.add_log_event(
-                "error",
-                "plan.load.failed",
-                None,
-                step="plan",
-                plan_path=str(plan_path),
-                reason=str(exc),
-                duration_ms=int((time.perf_counter() - start) * 1000),
-            )
             raise
 
     def _repair_plan(
@@ -631,12 +624,24 @@ class Scheduler:
                     task_id = task["id"]
                     if task_id in in_flight:
                         continue
-                    if task["status"] in {"blocked", "archived"}:
+                    if task["status"] == "archived":
                         continue
+                    if task["status"] == "blocked":
+                        decision = self.state_machine.decide_next(task_id)
+                        if not (decision.phase == Phase.INTEGRATE and not decision.blocked):
+                            # Check if integration completed and we can unblock
+                            artifacts = self.state_machine.load_artifacts(task_id)
+                            if artifacts.integrate and artifacts.integrate.ok:
+                                # Unblock task if integrate phase succeeded
+                                self.store.update_status(task_id, "pending", blocked_reason=None, blocked_phase=None, retry_at=None)
+                                progressed = True
+                                self.store.add_log_event("info", "task.unblocked", task_id, step="scheduler", reason="integration resolved")
+                                continue
+                            continue
                     if task["status"] == "retry_scheduled":
                         retry_at = _parse_iso(task.get("retry_at"))
                         if retry_at is None or retry_at <= datetime.now(timezone.utc):
-                            self.store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
+                            self.store.update_status(task_id, "pending", blocked_reason=None, blocked_phase=None, retry_at=None)
                             progressed = True
                         else:
                             continue
@@ -644,10 +649,12 @@ class Scheduler:
                         continue
                     decision = self.state_machine.decide_next(task_id)
                     if decision.blocked:
+                        blocked_phase = _blocked_phase_from_reason(decision.reason)
                         self.store.update_status(
                             task_id,
                             "blocked",
                             blocked_reason=decision.reason or "blocked by state machine",
+                            blocked_phase=blocked_phase,
                             retry_at=None,
                         )
                         progressed = True
@@ -659,6 +666,7 @@ class Scheduler:
                                 task_id,
                                 step="scheduler",
                                 reason=decision.reason,
+                                blocked_phase=blocked_phase,
                             )
                         continue
                     if decision.phase is None:
@@ -669,22 +677,31 @@ class Scheduler:
                                     task["id"],
                                 )
                                 if not merged:
+                                    self._record_integration_request(
+                                        task["id"],
+                                        reason="worktree merge failed",
+                                        phase="finalize",
+                                        conflicts=None,
+                                        worktree_root=self.worktree_manager.config.root / task["id"],
+                                    )
                                     self.store.update_status(
                                         task["id"],
-                                        "blocked",
-                                        blocked_reason="worktree merge failed",
+                                        "pending",
+                                        blocked_reason=None,
+                                        blocked_phase=None,
                                         retry_at=None,
                                     )
                                     progressed = True
                                     self.store.add_log_event(
-                                        "error",
-                                        "task.blocked",
+                                        "warn",
+                                        "integration.requested",
                                         task["id"],
                                         step="scheduler",
                                         reason="worktree merge failed",
+                                        phase="finalize",
                                     )
                                     continue
-                            self.store.update_status(task["id"], "done", blocked_reason=None, retry_at=None)
+                            self.store.update_status(task["id"], "done", blocked_reason=None, blocked_phase=None, retry_at=None)
                             done.add(task["id"])
                             progressed = True
                             self.store.add_log_event(
@@ -715,6 +732,7 @@ class Scheduler:
                     if gate is None:
                         break
                     worktree = self._resolve_task_worktree(task["id"])
+                    model_provider, model_id = self._model_for_phase(phase, gate)
                     self.store.add_log_event(
                         "info",
                         "task.dispatched",
@@ -722,8 +740,8 @@ class Scheduler:
                         step="scheduler",
                         phase=phase.value,
                         worktree_path=str(worktree.root) if worktree.root else None,
-                        model_provider=gate.spec.provider_id if gate.spec else None,
-                        model_id=gate.spec.model_id if gate.spec else None,
+                        model_provider=model_provider,
+                        model_id=model_id,
                     )
                     asyncio.create_task(
                         self._run_with_gate(
@@ -764,6 +782,57 @@ class Scheduler:
                 return gate
         return None
 
+    def _record_integration_request(
+        self,
+        task_id: str,
+        *,
+        reason: str,
+        phase: str | None,
+        conflicts: list[str] | None,
+        worktree_root: Path | None,
+    ) -> None:
+        request_path = self.artifacts_dir / task_id / "INTEGRATION_REQUEST.yaml"
+        request_path.parent.mkdir(parents=True, exist_ok=True)
+        base_branch = None
+        worktree_base = None
+        if self.worktree_manager:
+            base_branch = self.worktree_manager.config.base_branch
+            worktree_base = str(self.worktree_manager.config.root)
+        payload = {
+            "protocol_version": 1,
+            "request": {
+                "task_id": task_id,
+                "phase": phase,
+                "reason": reason,
+                "conflicts": conflicts or [],
+                "requested_at_utc": datetime.now(timezone.utc).isoformat(),
+                "base_branch": base_branch,
+                "worktree_root": worktree_base,
+                "task_worktree": str(worktree_root) if worktree_root else None,
+            },
+        }
+        try:
+            request_path.write_text(
+                yaml.safe_dump(payload, sort_keys=False).rstrip() + "\n",
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            self.store.add_log_event(
+                "error",
+                "integration.request.failed",
+                task_id,
+                step="scheduler",
+                reason=str(exc),
+                request_path=str(request_path),
+            )
+
+    def _model_for_phase(self, phase: Phase, gate: ModelGate) -> tuple[str | None, str | None]:
+        if phase == Phase.INTEGRATE and self.mediator_model:
+            return self.mediator_model.provider_id, self.mediator_model.model_id
+        if gate.spec:
+            return gate.spec.provider_id, gate.spec.model_id
+        return None, None
+
     def _phase_artifact(self, artifacts: Any, phase: Phase) -> Any:
         return {
             Phase.IMPLEMENT: artifacts.implement,
@@ -771,6 +840,7 @@ class Scheduler:
             Phase.PATCH: artifacts.patch,
             Phase.QA: artifacts.qa,
             Phase.DOCS: artifacts.docs,
+            Phase.INTEGRATE: artifacts.integrate,
         }[phase]
 
     def _phase_completed_ok(self, task_id: str, phase: Phase) -> bool:
@@ -794,15 +864,51 @@ class Scheduler:
                     preflight = self.worktree_manager.preflight_merge(task_id, worktree.root)
                     if not preflight.ok:
                         reason = preflight.reason or "worktree merge preflight failed"
-                        self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+                        if preflight.conflicts:
+                            self._record_integration_request(
+                                task_id,
+                                reason=reason,
+                                phase=phase.value,
+                                conflicts=preflight.conflicts,
+                                worktree_root=worktree.root,
+                            )
+                            self.store.add_log_event(
+                                "warn",
+                                "integration.requested",
+                                task_id,
+                                step="scheduler",
+                                reason=reason,
+                                phase=phase.value,
+                                conflicts=preflight.conflicts,
+                            )
+                            return
+                        self.store.update_status(
+                            task_id,
+                            "blocked",
+                            blocked_reason=reason,
+                            blocked_phase=phase.value,
+                            retry_at=None,
+                        )
                         self.store.add_log_event(
                             "error",
                             "task.blocked",
                             task_id,
                             step="scheduler",
                             reason=reason,
+                            blocked_phase=phase.value,
                         )
                         return
+                
+                if self.worktree_manager and phase == Phase.INTEGRATE:
+                    # Prepare worktree in conflicted state for integrator
+                    prep = self.worktree_manager.prepare_integration(task_id, worktree.root)
+                    if not prep.ok:
+                         reason = prep.reason or "worktree preparation failed"
+                         self.store.update_status(task_id, "blocked", blocked_reason=reason, blocked_phase=phase.value, retry_at=None)
+                         self.store.add_log_event("error", "task.blocked", task_id, step="scheduler", reason=reason)
+                         return
+
+                model_provider, model_id = self._model_for_phase(phase, gate)
                 await self.phase_runner.run(
                     task,
                     phase,
@@ -811,21 +917,31 @@ class Scheduler:
                     tests_dir=worktree.tests_dir,
                     docs_dir=worktree.docs_dir,
                     opencode_directory=worktree.opencode_directory,
-                    model_provider=gate.spec.provider_id if gate.spec else None,
-                    model_id=gate.spec.model_id if gate.spec else None,
+                    model_provider=model_provider,
+                    model_id=model_id,
                 )
-                if self.worktree_manager and phase in self._commit_phases:
+                
+                if self.worktree_manager and phase == Phase.INTEGRATE:
+                     if self._phase_completed_ok(task_id, phase):
+                        finalized = self.worktree_manager.finalize_integration(task_id, worktree.root)
+                        if not finalized:
+                             reason = "integration finalization failed (conflicts remain or commit failed)"
+                             self.store.update_status(task_id, "blocked", blocked_reason=reason, blocked_phase=phase.value, retry_at=None)
+                             return
+
+                if self.worktree_manager and phase in self._commit_phases and phase != Phase.INTEGRATE:
                     if self._phase_completed_ok(task_id, phase):
                         committed = self.worktree_manager.commit_phase(task_id, phase.value, worktree.root)
                         if not committed:
                             reason = "worktree commit failed"
-                            self.store.update_status(task_id, "blocked", blocked_reason=reason, retry_at=None)
+                            self.store.update_status(task_id, "blocked", blocked_reason=reason, blocked_phase=phase.value, retry_at=None)
                             self.store.add_log_event(
                                 "error",
                                 "task.blocked",
                                 task_id,
                                 step="scheduler",
                                 reason=reason,
+                                blocked_phase=phase.value,
                             )
             except Exception as exc:
                 task_id = task.get("id", "unknown")
@@ -840,7 +956,7 @@ class Scheduler:
                 )
                 current = self.store.get_task(task_id)
                 if current and current.get("status") not in {"stopped", "done"}:
-                    self.store.update_status(task_id, "blocked", blocked_reason=str(exc), retry_at=None)
+                    self.store.update_status(task_id, "blocked", blocked_reason=str(exc), blocked_phase=phase.value, retry_at=None)
         finally:
             gate.release()
 
@@ -852,6 +968,31 @@ def _parse_iso(value: Any) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def _blocked_phase_from_reason(reason: str | None) -> str | None:
+    if not reason:
+        return None
+    lowered = reason.lower()
+    if "implement" in lowered and "blocked" in lowered:
+        return "implement"
+    if "patch" in lowered and "blocked" in lowered:
+        return "patch"
+    if "docs" in lowered and "blocked" in lowered:
+        return "docs"
+    if "qa failed" in lowered:
+        return "qa"
+    if "review" in lowered and "invalid" in lowered:
+        return "review"
+    if "integrate" in lowered and "blocked" in lowered:
+        return "integrate"
+    if "integration" in lowered and "blocked" in lowered:
+        return "integrate"
+    if "mediate" in lowered and "blocked" in lowered:
+        return "integrate"
+    if "mediation" in lowered and "blocked" in lowered:
+        return "integrate"
+    return None
 
 
 def _errors_repairable(errors: list[PlanValidationError]) -> bool:

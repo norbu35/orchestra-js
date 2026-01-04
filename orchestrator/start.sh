@@ -197,7 +197,24 @@ validate_project() {
     log "  Plan file: $PLAN_PATH"
 
     if [ ! -f "$TESTS_MANIFEST_PATH" ]; then
-        fail "Tests manifest not found: $TESTS_MANIFEST_PATH"
+        warn "Tests manifest not found: $TESTS_MANIFEST_PATH"
+        mkdir -p "$(dirname "$TESTS_MANIFEST_PATH")"
+        cat <<'EOF_TESTS' > "$TESTS_MANIFEST_PATH"
+tests:
+  unit:
+    commands: []
+    locations: []
+    naming: []
+  integration:
+    commands: []
+    locations: []
+    naming: []
+  e2e:
+    commands: []
+    locations: []
+    naming: []
+EOF_TESTS
+        log "  Created default tests manifest at $TESTS_MANIFEST_PATH"
     fi
     log "  Tests manifest: $TESTS_MANIFEST_PATH"
 
@@ -463,7 +480,7 @@ start_server() {
     info "Managing project at: $PROJECT_ROOT"
     info "Logs directory: $LOG_DIR"
 
-    export WORKSPACE_DIR="${WORKSPACE_DIR:-$PROJECT_ROOT/src}"
+    export WORKSPACE_DIR="${WORKSPACE_DIR:-$PROJECT_ROOT}"
     WORKSPACE_DIR="${WORKSPACE_DIR/#\~/$HOME}"
     if [[ "$WORKSPACE_DIR" != /* ]]; then
         WORKSPACE_DIR="$PROJECT_ROOT/$WORKSPACE_DIR"

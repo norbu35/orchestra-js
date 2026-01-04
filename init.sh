@@ -93,7 +93,7 @@ ARTIFACTS_DIR="$ORCHESTRA_DIR/artifacts"
 WORKTREES_DIR="$ORCHESTRA_DIR/worktrees"
 LOGS_DIR="$ORCHESTRA_DIR/logs"
 
-DEFAULT_WORKSPACE_DIR="$PROJECT_ROOT/src"
+DEFAULT_WORKSPACE_DIR="$PROJECT_ROOT"
 DEFAULT_TESTS_DIR="$PROJECT_ROOT/test"
 DEFAULT_DOCS_DIR="$PROJECT_ROOT/docs"
 DEFAULT_DOCS_POLICY_PATH="$ARTIFACTS_DIR/DOCS_POLICY_ARCHITECT.yaml"
@@ -148,7 +148,7 @@ GIT_INIT="skip"
 if [ -d "$PROJECT_ROOT/.git" ]; then
   echo "Git repository already exists in $PROJECT_ROOT"
 else
-  if prompt_yes_no "Initialize git repository? (y/N): " "N"; then
+  if prompt_yes_no "Initialize git repository? (Y/n): " "Y"; then
     GIT_INIT="init"
   else
     echo "Warning: QA may fail for tasks that require GitHub Actions without a git repository."
@@ -192,13 +192,37 @@ cat <<EOF_TOML > "$CONFIG_FILE"
 # Run init.sh again to regenerate
 
 [directories]
-workspace_dir = "$WORKSPACE_DIR"
-tests_dir = "$TESTS_DIR"
-docs_dir = "$DOCS_DIR"
-artifacts_dir = "$ARTIFACTS_DIR"
-worktrees_dir = "$WORKTREES_DIR"
-state_db = "$DEFAULT_STATE_DB"
-log_dir = "$LOGS_DIR"
+EOF_TOML
+
+if [ "$WORKSPACE_DIR" != "$PROJECT_ROOT" ]; then
+  echo "workspace_dir = \"$WORKSPACE_DIR\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$TESTS_DIR" != "$PROJECT_ROOT/test" ]; then
+  echo "tests_dir = \"$TESTS_DIR\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$DOCS_DIR" != "$PROJECT_ROOT/docs" ]; then
+  echo "docs_dir = \"$DOCS_DIR\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$ARTIFACTS_DIR" != "$PROJECT_ROOT/.orchestra/artifacts" ]; then
+  echo "artifacts_dir = \"$ARTIFACTS_DIR\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$WORKTREES_DIR" != "$PROJECT_ROOT/.orchestra/worktrees" ]; then
+  echo "worktrees_dir = \"$WORKTREES_DIR\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$DEFAULT_STATE_DB" != "$PROJECT_ROOT/.orchestra/state.db" ]; then
+  echo "state_db = \"$DEFAULT_STATE_DB\"" >> "$CONFIG_FILE"
+fi
+
+if [ "$LOGS_DIR" != "$PROJECT_ROOT/.orchestra/logs" ]; then
+  echo "log_dir = \"$LOGS_DIR\"" >> "$CONFIG_FILE"
+fi
+
+cat <<EOF_TOML >> "$CONFIG_FILE"
 
 [limits]
 max_concurrency = $MAX_CONCURRENCY
@@ -221,21 +245,65 @@ EOF_TOML
 
 echo "Configuration written to $CONFIG_FILE"
 
+if [ ! -f "$DEFAULT_TESTS_MANIFEST_PATH" ]; then
+  cat <<'EOF_TESTS' > "$DEFAULT_TESTS_MANIFEST_PATH"
+tests:
+  unit:
+    commands: []
+    locations: []
+    naming: []
+  integration:
+    commands: []
+    locations: []
+    naming: []
+  e2e:
+    commands: []
+    locations: []
+    naming: []
+EOF_TESTS
+  echo "Created default tests manifest at $DEFAULT_TESTS_MANIFEST_PATH"
+fi
+
+GIT_IGNORE_PATH="$PROJECT_ROOT/.gitignore"
+GIT_IGNORE_TEMPLATE="$ROOT/orchestrator/templates/default.gitignore"
+
+if [ ! -f "$GIT_IGNORE_PATH" ]; then
+  if [ -f "$GIT_IGNORE_TEMPLATE" ]; then
+    cp "$GIT_IGNORE_TEMPLATE" "$GIT_IGNORE_PATH"
+    echo "Added .gitignore from template"
+  else
+    cat <<'EOF_GITIGNORE' > "$GIT_IGNORE_PATH"
+# Orchestra
+.orchestra/
+*.log
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+
+# Node
+node_modules/
+dist/
+coverage/
+EOF_GITIGNORE
+    echo "Added basic .gitignore template (external template not found)"
+  fi
+fi
+
 if [ "$GIT_INIT" = "init" ]; then
   git -C "$PROJECT_ROOT" init --initial-branch=main >/dev/null 2>&1 || true
   echo "Initialized git repository in $PROJECT_ROOT"
-  GIT_IGNORE_PATH="$PROJECT_ROOT/.gitignore"
-  if [ ! -f "$GIT_IGNORE_PATH" ]; then
-    cat <<'EOF_GITIGNORE' > "$GIT_IGNORE_PATH"
-.orchestra/
-dist/
-node_modules/
-__pycache__/
-*.log
-*.pyc
-EOF_GITIGNORE
-    echo "Added .gitignore template"
-  fi
+  
   git -C "$PROJECT_ROOT" add .gitignore >/dev/null 2>&1 || true
   if [ -z "$(git -C "$PROJECT_ROOT" log --oneline -1 2>/dev/null)" ]; then
     git -C "$PROJECT_ROOT" commit --allow-empty -m "Initialize workspace" >/dev/null 2>&1 || true
@@ -257,6 +325,22 @@ echo ""
 
 if [ "$GIT_INIT" = "init" ]; then
   echo "Git repository initialized."
+fi
+
+# Register project in the global registry
+if [ -f "$ROOT/orchestrator/project_cli.py" ]; then
+  echo "Registering project..."
+  # Extract port from OPENCODE_BASE_URL or default to 4096
+  OPENCODE_PORT=$(echo "$OPENCODE_BASE_URL" | sed -nE 's/.*:([0-9]+).*/\1/p')
+  if [ -z "$OPENCODE_PORT" ]; then
+    OPENCODE_PORT=4096
+  fi
+  
+  if python3 "$ROOT/orchestrator/project_cli.py" add "$PROJECT_ROOT" --opencode-port "$OPENCODE_PORT" >/dev/null 2>&1; then
+    echo "Project registered successfully."
+  else
+    echo "Warning: Failed to register project automatically."
+  fi
 fi
 
 echo "No services were started. Run the orchestrator when ready."

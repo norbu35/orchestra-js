@@ -20,7 +20,18 @@ def resolve_tests_manifest_path(plan_path: Path, default_path: Path) -> Path:
                 if isinstance(path_value, str) and path_value.strip():
                     candidate = Path(path_value).expanduser()
                     if not candidate.is_absolute():
-                        candidate = design_path.parent / candidate
+                        if ".orchestra" in str(default_path):
+                            default_str = str(default_path)
+                            default_orchestra_idx = default_str.find(".orchestra")
+                            if default_orchestra_idx != -1:
+                                default_orchestra_prefix = default_str[:default_orchestra_idx]
+                                candidate_str = str(candidate)
+                                if candidate_str.startswith(".orchestra/"):
+                                    candidate = Path(candidate_str.replace(".orchestra/", default_orchestra_prefix + ".orchestra/", 1))
+                                else:
+                                    candidate = design_path.parent / candidate
+                        else:
+                            candidate = design_path.parent / candidate
                     return candidate
     return default_path
 

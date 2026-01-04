@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
-from engine.context_builders import docs_policy_context, review_context, tests_context
+from engine.context_builders import docs_policy_context, review_context, tests_context, architecture_context
 from engine.prompts import build_prompt
 from engine.state_machine import Phase
 
@@ -58,6 +59,11 @@ class PromptBuilder:
             extra_parts.append(
                 f"Documentation policy:\n- (missing) expected at {self.docs_policy_path}"
             )
+        
+        arch_text = architecture_context(self.project_root, self.artifacts_dir)
+        if arch_text:
+            extra_parts.append(arch_text)
+
         if phase == Phase.REVIEW:
             extra_parts.append(review_context(workspace_dir))
         if phase in {Phase.IMPLEMENT, Phase.PATCH}:
@@ -86,6 +92,25 @@ class PromptBuilder:
                     "- Keep entries concise and task-scoped.",
                 ])
             )
+        if phase == Phase.INTEGRATE:
+            task_id = str(task.get("id") or "TASK")
+            request_path = self.artifacts_dir / task_id / "INTEGRATION_REQUEST.yaml"
+            if request_path.exists():
+                try:
+                    content = request_path.read_text(encoding="utf-8").strip()
+                except Exception:
+                    content = ""
+                if content:
+                    extra_parts.append(f"Integration request ({request_path}):\n{content}")
+                else:
+                    extra_parts.append(f"Integration request: (empty file at {request_path})")
+            else:
+                extra_parts.append(f"Integration request: (none found at {request_path})")
+            base_branch = os.environ.get("WORKTREE_BASE_BRANCH")
+            if base_branch:
+                extra_parts.append(f"Worktree base branch: {base_branch}")
+            else:
+                extra_parts.append("Worktree base branch: (not specified; detect via git if needed)")
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
         return build_prompt(
             phase,

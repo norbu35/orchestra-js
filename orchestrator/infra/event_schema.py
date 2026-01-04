@@ -127,6 +127,10 @@ EVENT_NAMES = {
     "worktree.merge.auto_resolved",
     "worktree.merge.failed",
 
+    # Mediation events
+    "mediation.requested",
+    "mediation.request.failed",
+
     # Tool command events
     "tool.command.result",
 
@@ -144,4 +148,9 @@ EVENT_NAMES = {
     "config.assemble.updated",
     "config.assemble.failed",
     "config.assemble.skipped",
+
+    # System preflight events
+    "system.preflight.blocked",
+    "system.preflight.warning",
+    "system.preflight.cleared",
 }

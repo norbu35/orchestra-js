@@ -1,0 +1,80 @@
+# Orchestra
+.orchestra/
+*.log
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+coverage/
+build/
+.npm/
+.yarn/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Monorepo / Turborepo
+.turbo/
+.vercel/
+
+# Shared/Common (if used in monorepo)
+shared/node_modules/
+shared/.pnpm-store/
+shared/.turbo/
+shared/.vite/
+shared/dist/
+shared/coverage/
+shared/pnpm-lock.yaml
+shared/package-lock.json
+shared/yarn.lock
+
+# Go
+bin/
+pkg/
+vendor/
+go.work.sum
+
+# Rust
+/target
+Cargo.lock
+
+# Java
+*.class
+*.log
+*.ctxt
+.mtj.tmp/
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+hs_err_pid*
+
+# IDEs and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

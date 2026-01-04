@@ -4,12 +4,14 @@ import asyncio
 import json
 import logging
 import logging.handlers
+import subprocess
 import sys
 import time
 import urllib.request
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -18,7 +20,7 @@ from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.config import load_config  # noqa: E402
+from infra.config import load_config, ModelSpec  # noqa: E402
 from infra.opencode_adapter import OpencodeAdapter  # noqa: E402
 from infra.performance_metrics import (
     calculate_performance_metrics,
@@ -127,6 +129,10 @@ worktree_manager = WorktreeManager(
     store=store,
     docs_dir=config.docs_dir,
 )
+mediator_model = ModelSpec(
+    config.mediator_model_provider or "openai",
+    config.mediator_model_id or "gpt-5.2-pro",
+)
 scheduler = Scheduler(
     store,
     PLAN_PATH,
@@ -146,7 +152,161 @@ scheduler = Scheduler(
     worktree_manager=worktree_manager,
     model_pool=list(config.opencode_model_pool),
     plan_repair_model=config.plan_repair_model,
+    mediator_model=mediator_model,
 )
+
+@dataclass(frozen=True)
+class SystemIssue:
+    code: str
+    message: str
+    severity: str
+
+
+_system_status_cache: dict[str, object] = {
+    "signature": None,
+    "status": "ok",
+    "issues": [],
+    "log_ref": None,
+    "checked_at": 0.0,
+}
+
+
+def _run_git(args: list[str]) -> tuple[int, str, str]:
+    try:
+        result = subprocess.run(
+            args,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode, result.stdout.strip(), result.stderr.strip()
+    except Exception as exc:
+        return 1, "", str(exc)
+
+
+def _evaluate_system_preflight() -> tuple[str, list[SystemIssue]]:
+    issues: list[SystemIssue] = []
+
+    if worktree_config.enabled:
+        project_root = config.project_root
+        if not (project_root / ".git").exists():
+            issues.append(SystemIssue(
+                code="git.repo.missing",
+                message="Project is not a git repository; worktree mode requires a git repo.",
+                severity="blocked",
+            ))
+        else:
+            code, _stdout, _stderr = _run_git(["git", "-C", str(project_root), "rev-parse", "--verify", "HEAD"])
+            if code != 0:
+                issues.append(SystemIssue(
+                    code="git.repo.no_commits",
+                    message="Repository has no commits; create an initial commit to enable worktrees.",
+                    severity="blocked",
+                ))
+            base_branch = (config.worktree_base_branch or "").strip()
+            if base_branch:
+                code, _stdout, _stderr = _run_git([
+                    "git",
+                    "-C",
+                    str(project_root),
+                    "rev-parse",
+                    "--verify",
+                    f"refs/heads/{base_branch}",
+                ])
+                if code != 0:
+                    issues.append(SystemIssue(
+                        code="git.base_branch.missing",
+                        message=f"Base branch '{base_branch}' does not exist; falling back to current branch.",
+                        severity="warning",
+                    ))
+
+    status = "ok"
+    if any(issue.severity == "blocked" for issue in issues):
+        status = "blocked"
+    elif issues:
+        status = "warning"
+    return status, issues
+
+
+def _record_system_status(status: str, issues: list[SystemIssue]) -> Optional[str]:
+    signature = json.dumps(
+        [
+            {"code": issue.code, "severity": issue.severity, "message": issue.message}
+            for issue in issues
+        ],
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+    if signature == _system_status_cache.get("signature"):
+        return _system_status_cache.get("log_ref")  # type: ignore[return-value]
+
+    _system_status_cache["signature"] = signature
+
+    log_ref: Optional[str] = None
+    if status == "blocked":
+        log_id = store.add_log_event(
+            "error",
+            "system.preflight.blocked",
+            None,
+            issues=[issue.__dict__ for issue in issues],
+        )
+        log_ref = f"system-{log_id}"
+    elif status == "warning":
+        log_id = store.add_log_event(
+            "warn",
+            "system.preflight.warning",
+            None,
+            issues=[issue.__dict__ for issue in issues],
+        )
+        log_ref = f"system-{log_id}"
+    else:
+        log_id = store.add_log_event("info", "system.preflight.cleared", None)
+        log_ref = f"system-{log_id}"
+
+    _system_status_cache["log_ref"] = log_ref
+    return log_ref
+
+
+def get_system_status(force: bool = False) -> dict[str, object]:
+    now = time.time()
+    if not force and now - float(_system_status_cache.get("checked_at") or 0.0) < 2.0:
+        return {
+            "system_status": _system_status_cache.get("status"),
+            "system_issues": _system_status_cache.get("issues"),
+            "system_log_ref": _system_status_cache.get("log_ref"),
+        }
+
+    status, issues = _evaluate_system_preflight()
+    log_ref = _record_system_status(status, issues)
+
+    _system_status_cache["status"] = status
+    _system_status_cache["issues"] = [issue.__dict__ for issue in issues]
+    _system_status_cache["log_ref"] = log_ref
+    _system_status_cache["checked_at"] = now
+
+    return {
+        "system_status": status,
+        "system_issues": [issue.__dict__ for issue in issues],
+        "system_log_ref": log_ref,
+    }
+
+
+def require_system_ready() -> None:
+    status_payload = get_system_status(force=True)
+    if status_payload.get("system_status") == "blocked":
+        issues = status_payload.get("system_issues", [])
+        primary_message = "System blocked."
+        if issues:
+            primary_message = issues[0].get("message", primary_message) if isinstance(issues[0], dict) else primary_message
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "system.preflight.blocked",
+                "message": primary_message,
+                "issues": issues,
+                "log_ref": status_payload.get("system_log_ref"),
+            },
+        )
 
 
 class RunRequest(BaseModel):
@@ -230,12 +390,19 @@ def status() -> dict:
         state = "running"
     else:
         state = "idle"
-    return {"status": state, "running": scheduler.running, "paused": scheduler.paused}
+    system_status = get_system_status()
+    return {
+        "status": state,
+        "running": scheduler.running,
+        "paused": scheduler.paused,
+        **system_status,
+    }
 
 
 @app.post("/api/plan/load")
 def load_plan() -> dict:
     try:
+        require_system_ready()
         scheduler.load_plan_into_store()
     except FileNotFoundError as exc:
         raise HTTPException(404, f"plan file not found: {exc.filename}") from exc
@@ -246,6 +413,7 @@ def load_plan() -> dict:
 
 @app.post("/api/run")
 async def run(req: RunRequest | None = None) -> dict:
+    require_system_ready()
     if req and req.max_concurrency is not None:
         if req.max_concurrency < 1 or req.max_concurrency > 20:
             raise HTTPException(400, "max_concurrency must be between 1 and 20")
@@ -324,7 +492,7 @@ def export_agent_logs(
 
     Query parameters:
     - task_id: Filter by task ID
-    - phase: Filter by phase (implement, review, patch, qa, docs)
+    - phase: Filter by phase (implement, review, patch, qa, docs, mediate)
     - agent_name: Filter by agent name
     - error_category: Filter by error category
     - format: Output format - json or csv (default: json)
@@ -583,10 +751,23 @@ def get_task(task_id: str) -> dict:
     return task
 
 
-def _clear_blocked_artifacts(task_id: str, blocked_reason: str | None) -> list[str]:
+def _clear_blocked_artifacts(
+    task_id: str,
+    blocked_reason: str | None,
+    blocked_phase: str | None,
+) -> list[str]:
     """Remove artifacts that keep a task stuck in a blocked state."""
     cleared: list[str] = []
     artifacts = state_machine.load_artifacts(task_id)
+
+    phase_map = {
+        "implement": artifacts.implement,
+        "review": artifacts.review,
+        "patch": artifacts.patch,
+        "qa": artifacts.qa,
+        "docs": artifacts.docs,
+        "mediate": artifacts.mediate,
+    }
 
     def _clear(result, label: str) -> None:
         if not result or not result.exists:
@@ -597,15 +778,27 @@ def _clear_blocked_artifacts(task_id: str, blocked_reason: str | None) -> list[s
         except Exception as exc:
             logger.warning("Failed to clear %s artifact for %s: %s", label, task_id, exc)
 
-    if artifacts.implement and artifacts.implement.valid and artifacts.implement.status == "blocked":
-        _clear(artifacts.implement, "implement")
-    if artifacts.patch and artifacts.patch.valid and artifacts.patch.status == "blocked":
-        _clear(artifacts.patch, "patch")
-    if artifacts.docs and artifacts.docs.valid and artifacts.docs.status == "blocked":
-        _clear(artifacts.docs, "docs")
+    target_phase = (blocked_phase or "").strip().lower()
+    if target_phase in phase_map:
+        # If the task was blocked in a specific phase, we must clear that phase's artifact
+        # to ensure the scheduler sees it as incomplete and runs it again.
+        _clear(phase_map[target_phase], target_phase)
+        return cleared
 
-    if blocked_reason and "qa failed" in blocked_reason.lower():
-        _clear(artifacts.qa, "qa")
+    if blocked_reason:
+        lowered = blocked_reason.lower()
+        if "implement" in lowered and "blocked" in lowered:
+            _clear(artifacts.implement, "implement")
+        if "patch" in lowered and "blocked" in lowered:
+            _clear(artifacts.patch, "patch")
+        if "docs" in lowered and "blocked" in lowered:
+            _clear(artifacts.docs, "docs")
+        if "qa failed" in lowered:
+            _clear(artifacts.qa, "qa")
+        if "mediate" in lowered and "blocked" in lowered:
+            _clear(artifacts.mediate, "mediate")
+        if "mediation" in lowered and "blocked" in lowered:
+            _clear(artifacts.mediate, "mediate")
 
     return cleared
 
@@ -616,8 +809,9 @@ def retry_task(task_id: str) -> dict:
     if not task:
         raise HTTPException(404, "task not found")
     blocked_reason = task.get("blocked_reason") if isinstance(task, dict) else None
-    cleared_artifacts = _clear_blocked_artifacts(task_id, blocked_reason)
-    store.update_status(task_id, "pending", blocked_reason=None, retry_at=None)
+    blocked_phase = task.get("blocked_phase") if isinstance(task, dict) else None
+    cleared_artifacts = _clear_blocked_artifacts(task_id, blocked_reason, blocked_phase)
+    store.update_status(task_id, "pending", blocked_reason=None, blocked_phase=None, retry_at=None)
     store.add_log_event("info", "task.retry_requested", task_id, step="scheduler")
     if cleared_artifacts:
         store.add_log_event(

@@ -92,6 +92,8 @@ register_project() {
     local orchestrator_port="${4:-8000}"
     local web_port="${5:-5173}"
 
+    path="${path/#\~/$HOME}"
+
     if [ ! -d "$path" ]; then
         error "Project directory does not exist: $path"
         return 1

@@ -44,6 +44,8 @@ class OrchestratorConfig:
     worktree_root: Path
     worktree_base_branch: str
     worktree_auto_merge: bool
+    mediator_model_provider: str
+    mediator_model_id: str
 
 
 @dataclass(frozen=True)
@@ -119,7 +121,7 @@ def _validate_project_config(project_root: Path, config: dict[str, Any]) -> list
     warnings: list[str] = []
 
     expected_defaults = {
-        "workspace_dir": str(project_root / "src"),
+        "workspace_dir": str(project_root),
         "tests_dir": str(project_root / "test"),
         "docs_dir": str(project_root / "docs"),
         "artifacts_dir": str(project_root / ".orchestra" / "artifacts"),
@@ -211,7 +213,7 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
 
     effective_env = _merge_config(env_dict, project_config)
 
-    workspace_dir = Path(effective_env.get("WORKSPACE_DIR", str(project_root / "src"))).expanduser()
+    workspace_dir = Path(effective_env.get("WORKSPACE_DIR", str(project_root))).expanduser()
     workspace_dir = _resolve_path(workspace_dir, project_root)
     tests_dir = Path(effective_env.get("TESTS_DIR", str(project_root / "test"))).expanduser()
     tests_dir = _resolve_path(tests_dir, project_root)
@@ -252,6 +254,8 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
     docs_policy_path = _resolve_path(docs_policy_path, project_root)
     plan_repair_max_attempts = int(effective_env.get("PLAN_REPAIR_MAX_ATTEMPTS", "2"))
     plan_repair_model = effective_env.get("PLAN_REPAIR_MODEL", "")
+    mediator_model_provider = effective_env.get("MEDIATOR_MODEL_PROVIDER", "openai")
+    mediator_model_id = effective_env.get("MEDIATOR_MODEL_ID", "gpt-5.2-pro")
     worktree_strategy = effective_env.get("WORKTREE_STRATEGY", "per_task").strip().lower()
     worktree_root = Path(
         effective_env.get("WORKTREE_ROOT", str(project_root / ".orchestra" / "worktrees"))
@@ -289,9 +293,11 @@ def load_config(env: dict[str, str] | None = None) -> OrchestratorConfig:
         plan_repair_max_attempts=plan_repair_max_attempts,
         plan_repair_model=plan_repair_model,
         worktree_strategy=worktree_strategy,
-        worktree_root=worktree_root,
-        worktree_base_branch=worktree_base_branch,
-        worktree_auto_merge=worktree_auto_merge,
+    worktree_root=worktree_root,
+    worktree_base_branch=worktree_base_branch,
+    worktree_auto_merge=worktree_auto_merge,
+    mediator_model_provider=mediator_model_provider,
+    mediator_model_id=mediator_model_id,
     )
 
 
