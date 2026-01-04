@@ -147,6 +147,10 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                     _add_error(errors, task_id, f"deliverables[{idx}]", "must be a non-empty string")
 
         acceptance = task.get("acceptance_criteria")
+        tests_required = task.get("tests_required")
+        if not isinstance(tests_required, list):
+            _add_error(errors, task_id, "tests_required", "must be a list (can be empty)")
+            tests_required = []
         if not isinstance(acceptance, list) or not acceptance:
             _add_error(errors, task_id, "acceptance_criteria", "must be a non-empty list")
         else:
@@ -178,7 +182,7 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                         f"acceptance_criteria[{idx}].verify.value",
                         "must be a non-empty string",
                     )
-                if vtype == "command":
+                if vtype == "command" and tests_required:
                     if not all_commands:
                         _add_error(
                             errors,
@@ -193,20 +197,6 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                             f"acceptance_criteria[{idx}].verify.value",
                             "command must start with a tests manifest command",
                         )
-
-        tests_required = task.get("tests_required")
-        if not isinstance(tests_required, list):
-            _add_error(errors, task_id, "tests_required", "must be a list (can be empty)")
-            tests_required = []
-        else:
-            invalid = [t for t in tests_required if t not in allowed_types]
-            if invalid:
-                _add_error(
-                    errors,
-                    task_id,
-                    "tests_required",
-                    f"invalid values: {', '.join(invalid)}",
-                )
 
         test_names = task.get("test_names")
         if not isinstance(test_names, list):
