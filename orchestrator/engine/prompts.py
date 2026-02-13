@@ -30,7 +30,7 @@ def build_prompt(
         Phase.IMPLEMENT: "RESULT_ARTISAN.yaml",
         Phase.REVIEW: "REVIEW_INQUISITOR.yaml",
         Phase.PATCH: "PATCH_SURGEON.yaml",
-        Phase.QA: "QA_SABATEUR.yaml",
+        Phase.QA: "QA_SABOTEUR.yaml",
         Phase.DOCS: "DOCS_SCRIBE.yaml",
         Phase.INTEGRATE: "INTEGRATION_MEDIATOR.yaml",
     }[phase]
@@ -67,9 +67,9 @@ def build_prompt(
         Phase.IMPLEMENT: "Implement the task and write RESULT_ARTISAN.yaml.",
         Phase.REVIEW: "Review the implementation and write REVIEW_INQUISITOR.yaml.",
         Phase.PATCH: "Apply fixes from the review and write PATCH_SURGEON.yaml.",
-        Phase.QA: "Test the changes and write QA_SABATEUR.yaml.",
+        Phase.QA: "Test the changes and write QA_SABOTEUR.yaml.",
         Phase.DOCS: "Update project documentation and write DOCS_SCRIBE.yaml with a brief summary.",
-        Phase.INTEGRATE: "Resolve merge conflicts and write INTEGRATION_INTEGRATOR.yaml.",
+        Phase.INTEGRATE: "Resolve merge conflicts and write INTEGRATION_MEDIATOR.yaml.",
     }
 
     sections = list(header)
@@ -84,7 +84,7 @@ def phase_agent(phase: Phase) -> str:
         Phase.IMPLEMENT: "ARTISAN",
         Phase.REVIEW: "INQUISITOR",
         Phase.PATCH: "SURGEON",
-        Phase.QA: "SABATEUR",
+        Phase.QA: "SABOTEUR",
         Phase.DOCS: "SCRIBE",
         Phase.INTEGRATE: "MEDIATOR",
     }[phase]

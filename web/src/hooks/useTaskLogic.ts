@@ -46,7 +46,8 @@ export function useTaskLogic(tasks: Task[], agentLogs: Log[], logs: Log[]) {
       const lastUpdatedAt = latestLog?.ts || "";
       const lastUpdateMs = lastUpdatedAt ? now - toEpoch(lastUpdatedAt) : null;
       const elapsedMs = startedAt ? now - toEpoch(startedAt) : null;
-      const phaseKey = task.current_phase || task.status;
+      const rawPhaseKey = task.current_phase || task.status;
+      const phaseKey = rawPhaseKey === "mediate" ? "integrate" : rawPhaseKey;
       const phaseIndex = PHASE_ORDER.indexOf(phaseKey as (typeof PHASE_ORDER)[number]);
       const progress = phaseIndex >= 0 ? Math.round(((phaseIndex + 1) / PHASE_ORDER.length) * 100) : 0;
       const agentLabel = PHASE_AGENT_LABELS[phaseKey] || formatTitle(phaseKey || "agent");

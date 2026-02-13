@@ -530,7 +530,7 @@ def export_agent_logs(
 
     Query parameters:
     - task_id: Filter by task ID
-    - phase: Filter by phase (implement, review, patch, qa, docs, mediate)
+    - phase: Filter by phase (implement, review, patch, qa, docs, integrate)
     - agent_name: Filter by agent name
     - error_category: Filter by error category
     - format: Output format - json or csv (default: json)
@@ -543,7 +543,10 @@ def export_agent_logs(
     if task_id:
         filtered_logs = [log for log in filtered_logs if log.get("task_id") == task_id]
     if phase:
-        filtered_logs = [log for log in filtered_logs if log.get("phase") == phase]
+        normalized_phase = phase.strip().lower()
+        if normalized_phase == "mediate":
+            normalized_phase = "integrate"
+        filtered_logs = [log for log in filtered_logs if log.get("phase") == normalized_phase]
     if agent_name:
         filtered_logs = [log for log in filtered_logs if log.get("agent_name") == agent_name]
     if error_category:
@@ -804,7 +807,8 @@ def _clear_blocked_artifacts(
         "patch": artifacts.patch,
         "qa": artifacts.qa,
         "docs": artifacts.docs,
-        "mediate": artifacts.mediate,
+        "integrate": artifacts.integrate,
+        "mediate": artifacts.integrate,
     }
 
     def _clear(result, label: str) -> None:
@@ -820,7 +824,8 @@ def _clear_blocked_artifacts(
     if target_phase in phase_map:
         # If the task was blocked in a specific phase, we must clear that phase's artifact
         # to ensure the scheduler sees it as incomplete and runs it again.
-        _clear(phase_map[target_phase], target_phase)
+        normalized_phase = "integrate" if target_phase == "mediate" else target_phase
+        _clear(phase_map[target_phase], normalized_phase)
         return cleared
 
     if blocked_reason:
@@ -833,10 +838,8 @@ def _clear_blocked_artifacts(
             _clear(artifacts.docs, "docs")
         if "qa failed" in lowered:
             _clear(artifacts.qa, "qa")
-        if "mediate" in lowered and "blocked" in lowered:
-            _clear(artifacts.mediate, "mediate")
-        if "mediation" in lowered and "blocked" in lowered:
-            _clear(artifacts.mediate, "mediate")
+        if "blocked" in lowered and ("integrate" in lowered or "mediate" in lowered or "mediation" in lowered):
+            _clear(artifacts.integrate, "integrate")
 
     return cleared
 
@@ -883,7 +886,10 @@ def get_performance_metrics(
     if task_id:
         logs = [log for log in logs if log.get("task_id") == task_id]
     if phase:
-        logs = [log for log in logs if log.get("phase") == phase]
+        normalized_phase = phase.strip().lower()
+        if normalized_phase == "mediate":
+            normalized_phase = "integrate"
+        logs = [log for log in logs if log.get("phase") == normalized_phase]
     if agent_name:
         logs = [log for log in logs if log.get("agent_name") == agent_name]
 

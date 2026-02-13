@@ -452,7 +452,7 @@ def phase_agent_name(phase: Phase) -> str:
         Phase.IMPLEMENT: "artisan",
         Phase.REVIEW: "inquisitor",
         Phase.PATCH: "surgeon",
-        Phase.QA: "sabateur",
+        Phase.QA: "saboteur",
         Phase.DOCS: "scribe",
         Phase.INTEGRATE: "mediator",
     }[phase]

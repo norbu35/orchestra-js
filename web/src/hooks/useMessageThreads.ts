@@ -10,7 +10,6 @@ const AGENT_LABELS: Record<string, string> = {
   inquisitor: "Inquisitor",
   surgeon: "Surgeon",
   saboteur: "Saboteur",
-  sabateur: "Saboteur",
   scribe: "Scribe",
   strategist: "Strategist",
   architect: "Architect",

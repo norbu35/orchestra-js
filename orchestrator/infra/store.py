@@ -813,8 +813,9 @@ class Store:
             conn.execute("DELETE FROM task_runs;")
             conn.execute("DELETE FROM logs;")
             conn.execute("DELETE FROM agent_logs;")
+            conn.execute("DELETE FROM message_events;")
         if self.event_bus:
-            self.event_bus.publish("reset", {"tasks_cleared": True})
+            self.event_bus.publish("reset", {"tasks_cleared": True, "messages_cleared": True})
 
     def delete_old_logs(self, days_to_keep: int = 30) -> dict[str, int]:
         """

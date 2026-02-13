@@ -359,10 +359,10 @@ def _has_incomplete_tool_call(message: dict[str, Any]) -> bool:
         status = state.get("status")
         if status is None:
             return True
-        if status == "completed":
+        normalized = str(status).strip().lower()
+        if normalized in {"completed", "success", "succeeded"}:
             continue
-        if status == "failed" or status == "error" or status == "cancelled":
-            return True
+        return True
     return False
 
 def _extract_message_text(message: dict[str, Any]) -> str:

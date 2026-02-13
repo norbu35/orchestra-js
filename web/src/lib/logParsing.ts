@@ -129,7 +129,8 @@ export const formatPhaseName = (phase: string | null | undefined): string => {
     patch: "Patch",
     qa: "QA",
     docs: "Docs",
-    mediate: "Mediate",
+    integrate: "Integrate",
+    mediate: "Integrate",
   };
   return mapping[phase] || phase;
 };

@@ -68,8 +68,8 @@ class StateMachine:
             ),
             Phase.QA: ArtifactSpec(
                 phase=Phase.QA.value,
-                filename="QA_SABATEUR.yaml",
-                expected_id="QA_SABATEUR",
+                filename="QA_SABOTEUR.yaml",
+                expected_id="QA_SABOTEUR",
                 allowed_statuses={"pass", "fail"},
                 ok_statuses={"pass"},
                 status_path=["artifact", "status"],
