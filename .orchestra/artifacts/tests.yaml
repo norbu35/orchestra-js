@@ -1,0 +1,13 @@
+tests:
+  unit:
+    commands: []
+    locations: []
+    naming: []
+  integration:
+    commands: []
+    locations: []
+    naming: []
+  e2e:
+    commands: []
+    locations: []
+    naming: []

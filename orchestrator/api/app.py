@@ -399,6 +399,44 @@ def status() -> dict:
     }
 
 
+@app.post("/api/messages")
+def add_message_event(
+    task_id: str | None = None,
+    session_id: str | None = None,
+    message_id: str | None = None,
+    role: str | None = None,
+    agent_name: str | None = None,
+    content: str | None = None,
+    message_type: str | None = None,
+    done: bool = False,
+    correlation_id: str | None = None,
+) -> dict:
+    try:
+        msg_id = store.add_message_event(
+            task_id=task_id,
+            session_id=session_id,
+            message_id=message_id,
+            role=role,
+            agent_name=agent_name,
+            content=content,
+            message_type=message_type,
+            done=done,
+            correlation_id=correlation_id,
+        )
+        return {"status": "stored", "id": msg_id}
+    except Exception as exc:
+        raise HTTPException(400, f"failed to store message: {exc}") from exc
+
+
+@app.get("/api/messages")
+def list_messages(limit: int = 500) -> dict:
+    try:
+        events = store.list_message_events(limit=limit)
+        return {"events": events}
+    except Exception as exc:
+        raise HTTPException(400, f"failed to list messages: {exc}") from exc
+
+
 @app.post("/api/plan/load")
 def load_plan() -> dict:
     try:

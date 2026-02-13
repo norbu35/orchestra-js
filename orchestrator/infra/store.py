@@ -109,8 +109,26 @@ class Store:
                 );
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS message_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    task_id TEXT,
+                    session_id TEXT,
+                    message_id TEXT,
+                    role TEXT,
+                    agent_name TEXT,
+                    content TEXT,
+                    message_type TEXT,
+                    done INTEGER DEFAULT 0,
+                    correlation_id TEXT
+                );
+                """
+            )
             self._ensure_task_columns(conn)
             self._ensure_agent_log_columns(conn)
+            self._ensure_message_columns(conn)
             self._ensure_indexes(conn)
 
     def _ensure_indexes(self, conn: sqlite3.Connection) -> None:
@@ -161,6 +179,30 @@ class Store:
             if col_name not in columns:
                 try:
                     conn.execute(f"ALTER TABLE agent_logs ADD COLUMN {col_name} {col_type}")
+                except sqlite3.OperationalError:
+                    pass
+
+    def _ensure_message_columns(self, conn: sqlite3.Connection) -> None:
+        """Ensure message_events table has all required columns."""
+        try:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(message_events)").fetchall()}
+        except sqlite3.OperationalError:
+            return
+        new_columns = [
+            ("task_id", "TEXT"),
+            ("session_id", "TEXT"),
+            ("message_id", "TEXT"),
+            ("role", "TEXT"),
+            ("agent_name", "TEXT"),
+            ("content", "TEXT"),
+            ("message_type", "TEXT"),
+            ("done", "INTEGER DEFAULT 0"),
+            ("correlation_id", "TEXT"),
+        ]
+        for col_name, col_type in new_columns:
+            if col_name not in columns:
+                try:
+                    conn.execute(f"ALTER TABLE message_events ADD COLUMN {col_name} {col_type}")
                 except sqlite3.OperationalError:
                     pass
 
@@ -694,6 +736,74 @@ class Store:
                 "duration_ms": r[17],
                 "attempt": r[18],
                 "is_timeout": bool(r[19]) if r[19] is not None else False,
+            })
+        return result
+
+    def add_message_event(
+        self,
+        task_id: str | None = None,
+        session_id: str | None = None,
+        message_id: str | None = None,
+        role: str | None = None,
+        agent_name: str | None = None,
+        content: str | None = None,
+        message_type: str | None = None,
+        done: bool = False,
+        correlation_id: str | None = None,
+    ) -> int:
+        ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        done_int = 1 if done else 0
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO message_events (
+                    ts, task_id, session_id, message_id, role, agent_name,
+                    content, message_type, done, correlation_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (ts, task_id, session_id, message_id, role, agent_name, content, message_type, done_int, correlation_id),
+            )
+            msg_id = cur.lastrowid
+        if self.event_bus:
+            self.event_bus.publish("message_event_added", {
+                "id": msg_id,
+                "ts": ts,
+                "task_id": task_id,
+                "session_id": session_id,
+                "message_id": message_id,
+                "role": role,
+                "agent_name": agent_name,
+                "content": content,
+                "message_type": message_type,
+                "done": done,
+                "correlation_id": correlation_id,
+            })
+        return int(msg_id)
+
+    def list_message_events(self, limit: int = 500) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, ts, task_id, session_id, message_id, role, agent_name,
+                       content, message_type, done, correlation_id
+                FROM message_events ORDER BY id DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        result = []
+        for r in rows:
+            result.append({
+                "id": r[0],
+                "ts": r[1],
+                "task_id": r[2],
+                "session_id": r[3],
+                "message_id": r[4],
+                "role": r[5],
+                "agent_name": r[6],
+                "content": r[7],
+                "message_type": r[8],
+                "done": bool(r[9]) if r[9] is not None else False,
+                "correlation_id": r[10],
             })
         return result
 

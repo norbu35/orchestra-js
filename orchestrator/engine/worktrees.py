@@ -427,7 +427,6 @@ class WorktreeManager:
             if worktree_path.exists():
                 if _is_worktree_path(repo_root, worktree_path) or (worktree_path / ".git").exists():
                     self._log("info", "worktree.reused", task_id, path=str(worktree_path))
-                    self._ensure_worktree_dirs(worktree_path)
                     return worktree_path
                 self._log("error", "worktree.collision", task_id, path=str(worktree_path), reason="directory exists but is not a worktree")
                 return None

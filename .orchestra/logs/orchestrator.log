@@ -1,0 +1,42 @@
+2026-01-04 20:36:33 INFO [orchestrator.opencode] OpencodeAdapter initialized: url=http://127.0.0.1:4096, timeout=600, wait=120s
+2026-01-04 20:36:33 INFO [orchestrator.scheduler] Scheduler initialized: concurrency=6, max_attempts=6, worktree=True
+2026-01-04T20:36:33+08:00 INFO - {"event": "worktree.prune.started"}
+2026-01-04T20:36:33+08:00 INFO - {"event": "worktree.prune.completed"}
+2026-01-04 21:19:48 INFO [orchestrator.opencode] OpencodeAdapter initialized: url=http://127.0.0.1:4096, timeout=600, wait=120s
+2026-01-04 21:19:48 INFO [orchestrator.scheduler] Scheduler initialized: concurrency=6, max_attempts=6, worktree=True
+2026-01-04T21:19:49+08:00 INFO - {"event": "worktree.prune.started"}
+2026-01-04T21:19:49+08:00 INFO - {"event": "worktree.prune.completed"}
+2026-01-04T21:19:51+08:00 INFO - {"event": "system.preflight.cleared"}
+2026-01-04 21:21:35 INFO [orchestrator.scheduler] Scheduler loop started: concurrency=6, gates=3, total_capacity=18
+2026-01-04T21:21:35+08:00 INFO - {"event": "scheduler.loop.started", "model_pool": [{"model": "glm-4.7", "provider": "zai-coding-plan"}, {"model": "MiniMax-M2.1", "provider": "minimax"}, {"model": "mimo-v2-flash", "provider": "xiaomi"}], "per_model_capacity": 6, "step": "scheduler", "total_capacity": 18}
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"config_root": "/Users/norov/Workspace/projects/test/.orchestra/worktrees", "event": "worktree.preparing", "task_id": "TASK-1"}
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"event": "worktree.reused", "path": "/Users/norov/Workspace/projects/test/.orchestra/worktrees/TASK-1", "task_id": "TASK-1"}
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"event": "worktree.prepared", "task_id": "TASK-1", "worktree_root": "/Users/norov/Workspace/projects/test/.orchestra/worktrees/TASK-1"}
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"event": "task.dispatched", "model_id": "glm-4.7", "model_provider": "zai-coding-plan", "phase": "implement", "step": "scheduler", "task_id": "TASK-1", "worktree_path": "/Users/norov/Workspace/projects/test/.orchestra/worktrees/TASK-1"}
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"base_branch": "main", "event": "worktree.merge.preflight.succeeded", "task_id": "TASK-1"}
+2026-01-04 21:21:35 INFO [orchestrator.phase] Task TASK-1: Starting phase implement (title: TASK-1)
+2026-01-04T21:21:35+08:00 INFO TASK-1 {"attempt": 2, "correlation_id": "TASK-1-implement-2-20260104212135221", "event": "phase.started", "model_id": "glm-4.7", "model_provider": "zai-coding-plan", "phase": "implement", "step": "implement", "task_id": "TASK-1", "task_title": "Initialize Project"}
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Running agent artisan with provider=zai-coding-plan, model=glm-4.7
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Added agent mention @artisan
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Creating session with model zai-coding-plan/glm-4.7
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Creating OpenCode session...
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Session created successfully: ses_476d463daffe5skH5FRv3ZSgg7 (took 0.06s)
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Thinking capability enabled for zai-coding-plan/glm-4.7
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Sending chat message to session ses_476d463daffe5skH5FRv3ZSgg7 (prompt: 1128 chars)
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Chat API exception (will poll for results): Request timed out.
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Chat response received in 30.01s
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Starting polling for session ses_476d463daffe5skH5FRv3ZSgg7
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Poll #0: 7 messages (assistant: no)
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:22:07 DEBUG [orchestrator.opencode] Task TASK-1: Poll #4: content growing (311 -> 385 chars)
+2026-01-04 21:22:07 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:24:07 WARNING [orchestrator.opencode] Task TASK-1: Polling timed out after 234 polls (120s)
+2026-01-04 21:24:07 WARNING [orchestrator.opencode] Task TASK-1: No immediate response, polling for results...
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Starting polling for session ses_476d463daffe5skH5FRv3ZSgg7
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Poll #0: 7 messages (assistant: no)
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:24:12 WARNING [orchestrator.opencode] Task TASK-1: Polling timed out after 10 polls (120s)
+2026-01-04 21:24:12 WARNING [orchestrator.opencode] Task TASK-1: Agent response timed out after 120s
+2026-01-04T21:26:13+08:00 WARN TASK-1 {"attempt": 2, "correlation_id": "TASK-1-implement-2-20260104212135221", "event": "phase.response.timed_out", "phase": "implement", "step": "implement", "task_id": "TASK-1"}
+2026-01-04T21:26:13+08:00 WARN TASK-1 {"delay_seconds": 20, "event": "phase.retry_scheduled", "phase": "implement", "reason": "agent response timed out", "step": "implement", "task_id": "TASK-1"}
+2026-01-04T21:26:13+08:00 INFO - {"event": "scheduler.loop.stopped", "reason": "idle", "step": "scheduler"}

@@ -1,0 +1,67 @@
+protocol_version: 1.0
+artifact:
+  id: PLAN_STRATEGIST
+  filename: PLAN_STRATEGIST.yaml
+  owner_agent: Strategist
+  status: draft
+  last_updated_utc: '2026-01-04T12:00:00Z'
+inputs:
+  design_spec: DESIGN_ARCHITECT.yaml
+  prd_spec: SPEC_ORACLE.yaml
+summary:
+  total_tasks: 1
+  total_estimated_days: 1.0
+  critical_path_days: 1.0
+  blocked_tasks: 0
+  high_risk_tasks: 0
+  parallel_capacity: '2'
+milestones:
+- id: M1
+  name: Initial Milestone
+  description: First milestone
+  estimated_completion_days: 1.0
+  tasks:
+  - TASK-1
+  exit_criteria:
+  - Task 1 complete
+work_streams:
+- name: Main Stream
+  tasks:
+  - TASK-1
+  can_parallelize: true
+tasks:
+- id: TASK-1
+  title: Initialize Project
+  area: setup
+  description: Set up the project structure.
+  requirement_refs:
+  - REQ-1
+  design_refs:
+  - DES-1
+  depends_on: []
+  blocked_by: []
+  parallelizable_with: []
+  estimate_days: 1.0
+  complexity: low
+  risk_level: low
+  on_critical_path: true
+  deliverables:
+  - Project structure
+  tests_required: []
+  acceptance_criteria:
+  - criterion: Project is initialized
+    verify:
+      type: outcome
+      value: Project is initialized
+  test_names: []
+critical_path:
+- task_id: TASK-1
+  cumulative_days: 1.0
+blocked_tasks: []
+open_questions: []
+risks: []
+requirement_coverage:
+- requirement_id: REQ-1
+  covered_by_tasks:
+  - TASK-1
+  status: covered

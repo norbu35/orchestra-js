@@ -226,6 +226,7 @@ class OpencodeAdapter(LLMClient):
         poll_interval = 0.5
         poll_count = 0
         last_message_count = 0
+        last_text_len = 0
 
         logger.debug(f"Task {task_id}: Starting polling for session {session_id}")
 
@@ -256,11 +257,29 @@ class OpencodeAdapter(LLMClient):
 
             items = _extract_items(messages)
             assistant = _latest_assistant_message(items)
-
+            
+            # Check for activity in the raw items (even if incomplete)
+            latest_any = _get_latest_assistant_any_status(items)
+            current_text_len = len(_extract_message_text(latest_any)) if latest_any else 0
             current_count = len(items)
+
+            activity_detected = False
             if current_count != last_message_count:
-                logger.debug(f"Task {task_id}: Poll #{poll_count}: {current_count} messages (assistant: {'yes' if assistant else 'no'})")
+                activity_detected = True
+            elif current_text_len > last_text_len:
+                activity_detected = True
+
+            if activity_detected:
+                if current_count != last_message_count:
+                    logger.debug(f"Task {task_id}: Poll #{poll_count}: {current_count} messages (assistant: {'yes' if assistant else 'no'})")
+                else:
+                    logger.debug(f"Task {task_id}: Poll #{poll_count}: content growing ({last_text_len} -> {current_text_len} chars)")
+                
                 last_message_count = current_count
+                last_text_len = current_text_len
+                # Extend deadline if we see activity
+                deadline = time.time() + self.wait_seconds
+                logger.debug(f"Task {task_id}: Activity detected, extending deadline by {self.wait_seconds}s")
 
             if assistant:
                 msg_id = assistant.get("message_id", "unknown")
@@ -317,6 +336,14 @@ def _latest_assistant_message(items: list[dict[str, Any]]) -> dict[str, Any] | N
     return latest
 
 
+def _get_latest_assistant_any_status(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    assistants = [item for item in items if _get_nested(item, ["info", "role"]) == "assistant"]
+    if not assistants:
+        return None
+    assistants.sort(key=lambda m: _get_nested(m, ["info", "time", "created"]) or 0)
+    return assistants[-1]
+
+
 def _has_incomplete_tool_call(message: dict[str, Any]) -> bool:
     parts = message.get("parts")
     if not isinstance(parts, list):
@@ -330,10 +357,13 @@ def _has_incomplete_tool_call(message: dict[str, Any]) -> bool:
         if not isinstance(state, dict):
             return True
         status = state.get("status")
-        if status != "completed":
+        if status is None:
+            return True
+        if status == "completed":
+            continue
+        if status == "failed" or status == "error" or status == "cancelled":
             return True
     return False
-
 
 def _extract_message_text(message: dict[str, Any]) -> str:
     parts = message.get("parts")
@@ -356,7 +386,6 @@ def _extract_message_text(message: dict[str, Any]) -> str:
                 return nested.strip()
 
     return ""
-
 
 def _extract_text_from_content(content: Any) -> str:
     if isinstance(content, str):
@@ -392,7 +421,6 @@ def _extract_text_from_content(content: Any) -> str:
         return "\n".join(chunks).strip()
     return ""
 
-
 def _latest_from_response(response: Any) -> dict[str, Any] | None:
     data = _to_dict(response)
     info = _get_nested(data, ["info"])
@@ -414,7 +442,6 @@ def _latest_from_response(response: Any) -> dict[str, Any] | None:
         "text": text,
     }
 
-
 def _get_latest_model(latest: dict[str, Any] | None, key: str) -> str | None:
     if not latest or not isinstance(latest, dict):
         return None
@@ -422,7 +449,6 @@ def _get_latest_model(latest: dict[str, Any] | None, key: str) -> str | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return None
-
 
 def _to_dict(obj: Any) -> dict[str, Any]:
     if isinstance(obj, dict):
@@ -442,11 +468,9 @@ def _to_dict(obj: Any) -> dict[str, Any]:
                 pass
     return {}
 
-
 def _get_attr(obj: Any, path: list[str]) -> Any:
     data = _to_dict(obj)
     return _get_nested(data, path)
-
 
 def _get_nested(data: dict[str, Any], path: list[str]) -> Any:
     current: Any = data

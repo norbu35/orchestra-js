@@ -572,15 +572,12 @@ class Scheduler:
                 opencode_directory=opencode_directory,
             )
         worktree = self.worktree_manager.prepare_task(task_id, self.workspace_dir, self.tests_dir, self.docs_dir)
-        opencode_directory = _shared_opencode_directory(
-            [worktree.workspace_dir, worktree.tests_dir, worktree.docs_dir, self.artifacts_dir]
-        )
         return TaskWorktree(
             root=worktree.root,
             workspace_dir=worktree.workspace_dir,
             tests_dir=worktree.tests_dir,
             docs_dir=worktree.docs_dir,
-            opencode_directory=opencode_directory,
+            opencode_directory=worktree.workspace_dir,
         )
 
     async def run_loop(self) -> None:
@@ -712,6 +709,8 @@ class Scheduler:
                             )
                         continue
                     ready.append((task, decision.phase))
+
+                logger.debug(f"Scheduler: ready={[(t['id'], p.value) for t, p in ready]}, in_flight_count={len(in_flight)}")
 
                 if self.paused:
                     await asyncio.sleep(0.2)

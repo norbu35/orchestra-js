@@ -1,0 +1,760 @@
+[0;34m[INFO][0m Loading project config from /Users/norov/Workspace/projects/test/.orchestra/config
+[0;34m[START][0m [2026-01-04 21:19:45] =========================================
+[0;34m[START][0m [2026-01-04 21:19:45]   Orchestra Orchestrator Startup
+[0;34m[START][0m [2026-01-04 21:19:45] =========================================
+[0;34m[START][0m [2026-01-04 21:19:45] Managing project: /Users/norov/Workspace/projects/test
+[0;34m[START][0m [2026-01-04 21:19:45] Log file: /Users/norov/Workspace/learning/agents/orchestra/.orchestra/logs/startup.log
+[0;34m[START][0m [2026-01-04 21:19:45] Setting up Python virtual environment...
+[0;34m[START][0m [2026-01-04 21:19:45] Using existing virtual environment
+[0;34m[START][0m [2026-01-04 21:19:45]   Python version: 3.14
+[0;34m[START][0m [2026-01-04 21:19:45] Dependencies up to date
+[0;34m[START][0m [2026-01-04 21:19:45] Creating required directories...
+[0;32m[OK][0m Directories ready
+[0;34m[INFO][0m Checking OpenCode availability at http://127.0.0.1:4096...
+[0;32m[OK][0m OpenCode is healthy (HTTP 200)
+[0;34m[START][0m [2026-01-04 21:19:48] Validating git configuration...
+[0;34m[START][0m [2026-01-04 21:19:48]   Git repository: /Users/norov/Workspace/projects/test
+[0;34m[START][0m [2026-01-04 21:19:48]   Current branch: main
+[0;32m[OK][0m Git validation passed
+[0;34m[START][0m [2026-01-04 21:19:48] Creating required directories...
+[0;32m[OK][0m Directories ready
+[0;34m[START][0m [2026-01-04 21:19:48] Validating project configuration...
+[0;34m[START][0m [2026-01-04 21:19:48]   Plan file: /Users/norov/Workspace/learning/agents/orchestra/.orchestra/artifacts/PLAN_STRATEGIST.yaml
+[0;34m[START][0m [2026-01-04 21:19:48]   Tests manifest: /Users/norov/Workspace/learning/agents/orchestra/.orchestra/artifacts/tests.yaml
+[0;32m[OK][0m Project validation passed
+[0;34m[START][0m [2026-01-04 21:19:48] Starting Orchestra orchestrator...
+
+[0;34m[START][0m [2026-01-04 21:19:48] Host:   0.0.0.0
+[0;34m[START][0m [2026-01-04 21:19:48] Port:   8000
+[0;34m[START][0m [2026-01-04 21:19:48] Web UI: http://localhost:8000
+[0;34m[START][0m [2026-01-04 21:19:48] Docs:   http://localhost:8000/docs
+
+[0;34m[INFO][0m Managing project at: /Users/norov/Workspace/projects/test
+[0;34m[INFO][0m Logs directory: /Users/norov/Workspace/learning/agents/orchestra/.orchestra/logs
+[0;34m[START][0m [2026-01-04 21:19:48] Worktree strategy: per_task
+[0;34m[START][0m [2026-01-04 21:19:48]   Base branch: main
+[0;34m[START][0m [2026-01-04 21:19:48]   Worktree root: /Users/norov/Workspace/projects/test/.orchestra/worktrees
+/Users/norov/Workspace/learning/agents/orchestra/orchestrator/.venv/lib/python3.14/site-packages/opencode_ai/_compat.py:48: UserWarning: Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater.
+  from pydantic.v1.typing import (
+2026-01-04 21:19:48 INFO [orchestrator.opencode] OpencodeAdapter initialized: url=http://127.0.0.1:4096, timeout=600, wait=120s
+2026-01-04 21:19:48 INFO [orchestrator.scheduler] Scheduler initialized: concurrency=6, max_attempts=6, worktree=True
+INFO:     Started server process [92461]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+[0;32m[OK][0m Orchestrator started (PID: 92462)
+
+============================================
+  Orchestrator is running!
+============================================
+
+  Project:     /Users/norov/Workspace/projects/test
+  Web UI:      http://localhost:8000
+  API Docs:    http://localhost:8000/docs
+  Logs:        /Users/norov/Workspace/learning/agents/orchestra/.orchestra/logs/startup.log
+
+Press Ctrl+C to stop
+
+INFO:     127.0.0.1:60144 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:60147 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60151 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60148 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60152 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60156 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-04 21:21:35 INFO [orchestrator.scheduler] Scheduler loop started: concurrency=6, gates=3, total_capacity=18
+2026-01-04 21:21:35 INFO [orchestrator.phase] Task TASK-1: Starting phase implement (title: TASK-1)
+INFO:     127.0.0.1:60160 - "POST /api/run HTTP/1.1" 200 OK
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Running agent artisan with provider=zai-coding-plan, model=glm-4.7
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Added agent mention @artisan
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Creating session with model zai-coding-plan/glm-4.7
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Creating OpenCode session...
+2026-01-04 21:21:35 INFO [httpx] HTTP Request: POST http://127.0.0.1:4096/session?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan "HTTP/1.1 200 OK"
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Session created successfully: ses_476d463daffe5skH5FRv3ZSgg7 (took 0.06s)
+2026-01-04 21:21:35 DEBUG [orchestrator.opencode] Task TASK-1: Thinking capability enabled for zai-coding-plan/glm-4.7
+2026-01-04 21:21:35 INFO [orchestrator.opencode] Task TASK-1: Sending chat message to session ses_476d463daffe5skH5FRv3ZSgg7 (prompt: 1128 chars)
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Chat API exception (will poll for results): Request timed out.
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Chat response received in 30.01s
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Starting polling for session ses_476d463daffe5skH5FRv3ZSgg7
+2026-01-04 21:22:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Poll #0: 7 messages (assistant: no)
+2026-01-04 21:22:05 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:22:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:07 DEBUG [orchestrator.opencode] Task TASK-1: Poll #4: content growing (311 -> 385 chars)
+2026-01-04 21:22:07 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:22:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:22:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:13 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:14 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:15 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:16 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:17 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:18 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:19 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:20 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:21 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:22 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:23 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:24 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:25 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:26 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:27 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:28 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:29 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:30 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:31 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:32 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:33 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:34 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:35 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:36 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:37 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:38 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:39 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:40 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:41 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:42 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:43 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:44 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:45 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:46 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:47 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:48 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:49 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:50 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:51 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:52 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:53 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:54 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:55 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:56 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:57 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:58 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:23:59 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:00 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:01 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:02 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:03 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:60183 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-04 21:24:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:04 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:05 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:06 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:07 WARNING [orchestrator.opencode] Task TASK-1: Polling timed out after 234 polls (120s)
+2026-01-04 21:24:07 WARNING [orchestrator.opencode] Task TASK-1: No immediate response, polling for results...
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Starting polling for session ses_476d463daffe5skH5FRv3ZSgg7
+2026-01-04 21:24:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:07 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Poll #0: 7 messages (assistant: no)
+2026-01-04 21:24:07 DEBUG [orchestrator.opencode] Task TASK-1: Activity detected, extending deadline by 120s
+2026-01-04 21:24:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:08 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:09 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:10 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:11 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:12 INFO [httpx] HTTP Request: GET http://127.0.0.1:4096/session/ses_476d463daffe5skH5FRv3ZSgg7/message?directory=%2FUsers%2Fnorov%2FWorkspace%2Flearning%2Fagents%2Forchestra%2Fsrc&agent=artisan&limit=50 "HTTP/1.1 200 OK"
+2026-01-04 21:24:12 WARNING [orchestrator.opencode] Task TASK-1: Polling timed out after 10 polls (120s)
+2026-01-04 21:24:12 WARNING [orchestrator.opencode] Task TASK-1: Agent response timed out after 120s
+INFO:     127.0.0.1:60185 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60187 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60191 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60193 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60199 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60209 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60218 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60220 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60222 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60228 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60230 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60247 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60249 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60252 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60258 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60260 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60275 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60279 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60281 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60287 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60289 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60304 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60308 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60310 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60312 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60319 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60325 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60336 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60338 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60340 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60346 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60348 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60363 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60365 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60367 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60373 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60376 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60394 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60398 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60400 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60402 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60408 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60424 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60426 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60428 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60430 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60436 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60444 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60454 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60456 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60458 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60464 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60472 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60482 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60484 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60486 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60488 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60498 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60509 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60512 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60514 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60622 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:61356 - "WebSocket /api/ws" [accepted]
+INFO:     127.0.0.1:61358 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:61357 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61360 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61361 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61359 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61362 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:61600 - "WebSocket /api/ws" [accepted]
+INFO:     127.0.0.1:61601 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:61602 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61608 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61610 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61609 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61611 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:61613 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61617 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61619 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61620 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61621 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61623 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61625 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61636 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:61667 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61670 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61671 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61672 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61673 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61674 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61675 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:61678 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61686 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61683 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61684 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61687 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61692 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61695 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61697 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61699 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61701 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61703 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61705 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61711 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61713 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61715 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61718 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61720 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61722 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61724 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61728 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61735 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61737 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:62668 - "WebSocket /api/ws" [accepted]
+INFO:     127.0.0.1:62670 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:62669 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62674 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62672 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62673 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62675 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:62677 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:62678 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62682 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62683 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62684 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62686 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62689 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62691 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62694 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62697 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62699 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62702 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62705 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62707 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62715 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62720 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62724 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62732 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62746 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62748 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62777 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62862 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62954 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62966 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62990 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     127.0.0.1:63120 - "WebSocket /api/ws" [accepted]
+INFO:     127.0.0.1:63123 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:63122 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63127 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63124 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63126 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63128 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [92461]
+[0;34m[START][0m [2026-01-08 11:32:48] Received shutdown signal

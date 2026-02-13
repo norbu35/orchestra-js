@@ -1,0 +1,25 @@
+[0;34m[INFO][0m Managing project at: /Users/norov/Workspace/projects/test
+[0;34m[START][0m =========================================
+[0;34m[START][0m   Orchestra Startup
+[0;34m[START][0m =========================================
+[0;34m[START][0m Project: /Users/norov/Workspace/projects/test
+[0;34m[START][0m Log file: /Users/norov/Workspace/projects/test/.orchestra/logs/startup.log
+[0;34m[START][0m Starting OpenCode on port 4096...
+[0;34m[START][0m OpenCode PID: 90855
+[0;34m[START][0m Starting Orchestrator on port 8000...
+[0;34m[START][0m Orchestrator PID: 90856
+[0;34m[START][0m Starting Web UI on port 5173...
+[0;34m[START][0m Web PID: 90858
+
+============================================
+  Orchestra is running!
+============================================
+
+  Project:      /Users/norov/Workspace/projects/test
+  OpenCode:     http://localhost:4096
+  Orchestrator: http://localhost:8000
+  Web UI:       http://localhost:5173
+  Logs:         /Users/norov/Workspace/projects/test/.orchestra/logs
+
+Press Ctrl+C to stop all services
+

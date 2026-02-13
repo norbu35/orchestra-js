@@ -1,0 +1,98 @@
+/Users/norov/Workspace/learning/agents/orchestra/orchestrator/.venv/lib/python3.14/site-packages/opencode_ai/_compat.py:48: UserWarning: Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater.
+  from pydantic.v1.typing import (
+2026-01-02 14:04:09 INFO [orchestrator.opencode] OpencodeAdapter initialized: url=http://127.0.0.1:4096, timeout=600, wait=120s
+2026-01-02 14:04:09 INFO [orchestrator.scheduler] Scheduler initialized: concurrency=2, max_attempts=3, worktree=True
+/Users/norov/Workspace/learning/agents/orchestra/orchestrator/api/app.py:304: FastAPIDeprecationWarning: `regex` has been deprecated, please use `pattern` instead
+  format: str = Query("json", regex="^(json|csv)$"),
+/Users/norov/Workspace/learning/agents/orchestra/orchestrator/api/app.py:366: FastAPIDeprecationWarning: `regex` has been deprecated, please use `pattern` instead
+  format: str = Query("json", regex="^(json|csv)$"),
+INFO:     Started server process [24410]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:65494 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:04:09 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 1
+INFO:     connection open
+Token helper test OK
+INFO:     127.0.0.1:65497 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65499 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65502 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65500 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65504 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65513 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 0
+INFO:     connection closed
+INFO:     127.0.0.1:65522 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 1
+INFO:     connection open
+INFO:     127.0.0.1:65525 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 2
+INFO:     connection open
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:42 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 1
+INFO:     connection closed
+INFO:     127.0.0.1:65524 - "GET /api/opencode/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65526 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65527 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65528 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65529 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-02 14:05:43 INFO [orchestrator.scheduler] Loading plan from: /Users/norov/Workspace/learning/agents/orchestra/orchestrator/.orchestra/artifacts/PLAN_STRATEGIST.yaml
+2026-01-02 14:05:43 ERROR [orchestrator.event_bus] Failed to send to WebSocket: no running event loop
+/Users/norov/Workspace/learning/agents/orchestra/orchestrator/infra/event_bus.py:106: RuntimeWarning: coroutine 'WebSocket.send_json' was never awaited
+  disconnected.add(websocket)
+RuntimeWarning: Enable tracemalloc to get the object allocation traceback
+INFO:     127.0.0.1:65531 - "POST /api/plan/load HTTP/1.1" 404 Not Found
+2026-01-02 14:05:45 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:45 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 0
+INFO:     connection closed
+INFO:     127.0.0.1:65533 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:05:45 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 1
+INFO:     connection open
+INFO:     127.0.0.1:49158 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49155 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49157 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49156 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49160 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-02 14:05:48 ERROR [orchestrator.event_bus] Failed to send to WebSocket: no running event loop
+INFO:     127.0.0.1:49162 - "POST /api/reset HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49171 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49168 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49170 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49172 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49169 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49177 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49175 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49180 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49181 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49182 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49184 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49186 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-02 14:05:49 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:49 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 0
+INFO:     connection closed
+INFO:     127.0.0.1:49188 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:05:49 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 1
+INFO:     connection open
+INFO:     127.0.0.1:49196 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49194 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49193 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49195 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+2026-01-02 14:05:52 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:52 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 0
+INFO:     connection closed
+INFO:     127.0.0.1:49198 - "WebSocket /api/ws" [accepted]
+2026-01-02 14:05:52 INFO [orchestrator.event_bus] WebSocket client connected. Total connections: 1
+INFO:     connection open
+INFO:     127.0.0.1:49206 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49204 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49205 - "GET /api/agent-logs?limit=200 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49203 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49208 - "GET /api/status HTTP/1.1" 200 OK
+2026-01-02 14:05:54 INFO [orchestrator.event_bus] WebSocket client disconnected
+2026-01-02 14:05:54 INFO [orchestrator.event_bus] WebSocket client removed. Total connections: 0
+INFO:     connection closed
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [24410]

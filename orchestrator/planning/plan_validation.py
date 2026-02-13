@@ -19,6 +19,28 @@ class PlanValidationError:
     message: str
 
 
+def _is_test_command(value: str) -> bool:
+    """Check if command is a test execution command (needs manifest validation)."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    stripped = value.strip().lower()
+    test_indicators = (
+        "turbo run test",
+        "npm run test",
+        "yarn test",
+        "pnpm test",
+        "pytest",
+        "jest",
+        "vitest",
+        "playwright",
+        "cypress",
+        "npm run test:",
+        "yarn test:",
+        "pnpm test:",
+    )
+    return any(stripped.startswith(indicator) for indicator in test_indicators)
+
+
 def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list[PlanValidationError]:
     errors: list[PlanValidationError] = []
 
@@ -182,7 +204,7 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                         f"acceptance_criteria[{idx}].verify.value",
                         "must be a non-empty string",
                     )
-                if vtype == "command" and tests_required:
+                if vtype == "command" and tests_required and _is_test_command(value_str):
                     if not all_commands:
                         _add_error(
                             errors,
@@ -190,12 +212,12 @@ def validate_plan(plan: dict[str, Any], manifest: dict[str, Any] | None) -> list
                             f"acceptance_criteria[{idx}].verify.value",
                             "tests manifest commands not available",
                         )
-                    elif value_str and not command_in_manifest(value_str, all_commands):
+                    elif not command_in_manifest(value_str, all_commands):
                         _add_error(
                             errors,
                             task_id,
                             f"acceptance_criteria[{idx}].verify.value",
-                            "command must start with a tests manifest command",
+                            "test command must match a tests manifest command",
                         )
 
         test_names = task.get("test_names")
